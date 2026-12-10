@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { Check } from "lucide-react";
+import { AvisoConta } from "@/components/conta/aviso-conta";
 import { DetailDialog } from "@/components/lancamentos/detail-dialog";
 import { QuickAddDialog } from "@/components/lancamentos/quick-add-dialog";
 import { RuleDialog } from "@/components/lancamentos/rule-dialog";
@@ -38,6 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
           key={path}
           className="w-full max-w-[1180px] animate-in px-4 pt-4 pb-24 [--sticky-top:53px] lg:px-10 lg:pt-8 lg:pb-10 lg:[--sticky-top:0px]"
         >
+          <AvisoConta />
           {children}
         </main>
       </div>

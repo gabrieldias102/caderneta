@@ -23,6 +23,9 @@ navegador ──► Vercel (gru1 · São Paulo)
 | `DATABASE_URL`          | sim            | App em execução. Deve ser a URL **com pooler**.                             |
 | `DATABASE_URL_UNPOOLED` | só para migrar | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`. |
 | `ANTHROPIC_API_KEY`     | não            | Resumo do mês por IA. Sem ela, a tela mostra um resumo montado localmente.  |
+| `APP_URL`               | sim            | Endereço público (`https://…`) usado nos links dos e-mails.                 |
+| `RESEND_API_KEY`        | sim            | Envio dos e-mails de confirmação e de redefinição de senha.                 |
+| `EMAIL_FROM`            | sim            | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`). |
 
 `NODE_ENV=production` é definido pela Vercel. Com ele, o cookie de sessão passa a ser `Secure` e o cliente do Postgres usa poucas conexões por instância e desliga os prepared statements, que o pooler em modo transação não suporta (`src/db/index.ts`).
 
@@ -92,12 +95,12 @@ Resolvido neste repositório:
 - [x] Funções na mesma região do banco (`vercel.json`)
 - [x] Exportar dados e excluir conta (Configurações › Conta). A exclusão pede a senha de novo e apaga tudo em cascata.
 - [x] Cabeçalhos de segurança (`next.config.ts`): CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`
+- [x] Recuperação de senha e confirmação de e-mail (falta configurar a Resend: domínio verificado, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`)
+- [x] Política de privacidade e termos, com aceite registrado por versão (falta revisão jurídica e preencher o controlador na seção 1 da política)
 
 Ainda falta (em ordem de importância para quem guarda dados financeiros de terceiros):
 
 - [ ] **Backups**: confirme a janela de restauração (PITR) do plano do banco. Nos planos gratuitos ela é curta. Para dados reais, considere um plano pago ou um `pg_dump` agendado.
-- [ ] **Política de privacidade**: diga o que é guardado (lançamentos, nunca o arquivo) e o que vai para a Anthropic (só agregados do mês).
-- [ ] **Recuperação de senha**: sem ela, quem esquecer a senha perde o acesso. Precisa de um provedor de e-mail (Resend, Postmark, SES).
 - [ ] **Monitoramento**: ative os logs e alertas da Vercel. Os erros de `/api/sync` saem com `console.error("sync falhou")`.
 - [ ] **CSP mais estrita**: a atual usa `'unsafe-inline'` para manter as páginas estáticas. Para tirar, é preciso nonce no `proxy.ts` e renderização dinâmica (veja `node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`).
 - [ ] **Custo da IA**: `/api/resumo` usa um modelo grande. Acompanhe o gasto no console da Anthropic e defina um limite de gasto lá.

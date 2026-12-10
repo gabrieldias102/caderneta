@@ -1,4 +1,6 @@
+import type { DocumentoId } from "./documentos";
 import type { PaletaId } from "./paletas";
+import type { PlanoId } from "./planos";
 
 export type ISODate = string; // 'YYYY-MM-DD'
 
@@ -119,6 +121,8 @@ export interface DataState {
   nome: string;
   /** Só leitura: vem da conta do usuário. */
   email?: string;
+  /** Só leitura: situação da conta (não sincroniza). */
+  conta?: InfoConta;
   categorias: Categoria[];
   contas: Conta[];
   lancamentos: Lancamento[];
@@ -129,4 +133,39 @@ export interface DataState {
   /** Grupo de contas compartilhadas; ausente até o usuário criar um. */
   grupo?: Grupo;
   resumoIA?: { mes: string; texto: string };
+}
+
+export interface InfoConta {
+  emailVerificado: boolean;
+  plano: { id: PlanoId; nome: string };
+  /** Termos ou política em versão ainda não aceita. */
+  documentosPendentes: DocumentoId[];
+}
+
+export type Colecao =
+  | "lancamentos"
+  | "categorias"
+  | "contas"
+  | "regras"
+  | "importacoes"
+  | "orcamentos";
+
+/** Resposta de `GET /api/sync?desde=N`: o que mudou no servidor desde a revisão N. */
+export interface Alteracoes {
+  rev: number;
+  /** Os dados foram substituídos por inteiro: recarregar tudo. */
+  reset?: true;
+  lancamentos?: Lancamento[];
+  categorias?: (Categoria & { ordem: number })[];
+  contas?: (Conta & { ordem: number })[];
+  regras?: Regra[];
+  importacoes?: Importacao[];
+  orcamentos?: { categoriaId: string; limite: number }[];
+  exclusoes?: Partial<Record<Colecao, string[]>>;
+  perfil?: {
+    nome: string;
+    prefs: Prefs;
+    grupo: Grupo | null;
+    resumoIA: { mes: string; texto: string } | null;
+  };
 }

@@ -1,7 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const SESSION_COOKIE = "cad_session";
-const PUBLICAS = ["/entrar", "/cadastro"];
+/** Só para quem não está logado (quem está logado vai para o início). */
+const PUBLICAS = ["/entrar", "/cadastro", "/esqueci-senha"];
+/** Abertas para todos: links de e-mail e documentos legais. */
+const LIVRES = [
+  "/redefinir-senha",
+  "/verificar-email",
+  "/privacidade",
+  "/termos",
+];
 
 /**
  * Checagem otimista: só olha se o cookie existe. A validação real da sessão
@@ -9,11 +17,12 @@ const PUBLICAS = ["/entrar", "/cadastro"];
  */
 export function proxy(req: NextRequest) {
   const logado = req.cookies.has(SESSION_COOKIE);
-  const publica = PUBLICAS.some((p) => req.nextUrl.pathname.startsWith(p));
+  const caminho = req.nextUrl.pathname;
+  if (LIVRES.some((p) => caminho.startsWith(p))) return NextResponse.next();
+  const publica = PUBLICAS.some((p) => caminho.startsWith(p));
   if (!logado && !publica) {
     const url = new URL("/entrar", req.url);
-    if (req.nextUrl.pathname !== "/")
-      url.searchParams.set("volta", req.nextUrl.pathname);
+    if (caminho !== "/") url.searchParams.set("volta", caminho);
     return NextResponse.redirect(url);
   }
   if (logado && publica) return NextResponse.redirect(new URL("/", req.url));
