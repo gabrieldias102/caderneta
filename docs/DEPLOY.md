@@ -18,14 +18,20 @@ navegador ──► Vercel (gru1 · São Paulo)
 
 ## Variáveis de ambiente
 
-| Variável                | Obrigatória    | Onde é usada                                                                |
-| ----------------------- | -------------- | --------------------------------------------------------------------------- |
-| `DATABASE_URL`          | sim            | App em execução. Deve ser a URL **com pooler**.                             |
-| `DATABASE_URL_UNPOOLED` | só para migrar | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`. |
-| `ANTHROPIC_API_KEY`     | não            | Resumo do mês por IA. Sem ela, a tela mostra um resumo montado localmente.  |
-| `APP_URL`               | sim            | Endereço público (`https://…`) usado nos links dos e-mails.                 |
-| `RESEND_API_KEY`        | sim            | Envio dos e-mails de confirmação e de redefinição de senha.                 |
-| `EMAIL_FROM`            | sim            | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`). |
+| Variável                        | Obrigatória       | Onde é usada                                                                                                                                             |
+| ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | sim               | App em execução. Deve ser a URL **com pooler**.                                                                                                          |
+| `DATABASE_URL_UNPOOLED`         | só para migrar    | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`.                                                                              |
+| `ANTHROPIC_API_KEY`             | não               | Resumo do mês por IA. Sem ela, a tela mostra um resumo montado localmente.                                                                               |
+| `APP_URL`                       | sim               | Endereço público (`https://…`) usado nos links dos e-mails.                                                                                              |
+| `RESEND_API_KEY`                | sim               | Envio dos e-mails de confirmação e de redefinição de senha.                                                                                              |
+| `EMAIL_FROM`                    | sim               | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`).                                                                              |
+| `PLUGGY_CLIENT_ID`              | para Open Finance | Credenciais da Pluggy (dashboard.pluggy.ai). Sem elas, "Conectar banco" avisa que não está configurado.                                                  |
+| `PLUGGY_CLIENT_SECRET`          | para Open Finance | Idem. Nunca vai para o navegador.                                                                                                                        |
+| `PLUGGY_WEBHOOK_SECRET`         | para Open Finance | Segredo longo e aleatório que vai na URL do webhook (`/api/webhooks/pluggy?s=…`). Sem ele (ou sem `APP_URL` https), não há webhook e só o cron atualiza. |
+| `PLUGGY_WEBHOOK_SIGNING_SECRET` | não               | `whsec_…` da Pluggy, se a assinatura de webhooks estiver ativada: confere `X-Pluggy-Signature`.                                                          |
+| `PLUGGY_SANDBOX`                | não               | `1` mostra os bancos de teste da Pluggy no widget também em produção.                                                                                    |
+| `CRON_SECRET`                   | para Open Finance | A Vercel manda no `Authorization` do cron diário (`vercel.json`) que atualiza as conexões.                                                               |
 
 `NODE_ENV=production` é definido pela Vercel. Com ele, o cookie de sessão passa a ser `Secure` e o cliente do Postgres usa poucas conexões por instância e desliga os prepared statements, que o pooler em modo transação não suporta (`src/db/index.ts`).
 
@@ -97,6 +103,7 @@ Resolvido neste repositório:
 - [x] Cabeçalhos de segurança (`next.config.ts`): CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`
 - [x] Recuperação de senha e confirmação de e-mail (falta configurar a Resend: domínio verificado, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`)
 - [x] Política de privacidade e termos, com aceite registrado por versão (falta revisão jurídica e preencher o controlador na seção 1 da política)
+- [x] Open Finance pela Pluggy (falta: `PLUGGY_*` e `CRON_SECRET` na Vercel, cadastrar o domínio em "Allowed Connect domains" no painel da Pluggy, contratar o plano de produção da Pluggy e citar a Pluggy como operadora na política de privacidade)
 
 Ainda falta (em ordem de importância para quem guarda dados financeiros de terceiros):
 

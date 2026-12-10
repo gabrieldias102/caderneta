@@ -141,7 +141,12 @@ export function mergePayload(a: SyncPayload, b: SyncPayload): SyncPayload {
 /* ── Alterações vindas do servidor ───────────────────────────────────────── */
 
 /** Ids com alteração local ainda não confirmada pelo servidor, por coleção. */
-function idsLocais(p: SyncPayload | null | undefined, key: keyof SyncPayload) {
+function idsLocais(
+  p: SyncPayload | null | undefined,
+  key: keyof SyncPayload | "conexoes" | "investimentos",
+) {
+  // Conexões e investimentos só mudam no servidor: nada local para preservar.
+  if (key === "conexoes" || key === "investimentos") return new Set<string>();
   const ops = p?.[key] as
     Ops<{ id?: string; categoriaId?: string }> | undefined;
   const out = new Set<string>(ops?.delete ?? []);
@@ -174,7 +179,14 @@ export function aplicarRemoto(
   const out: DataState = { ...s };
 
   const lista = <T extends { id: string }>(
-    key: "lancamentos" | "categorias" | "contas" | "regras" | "importacoes",
+    key:
+      | "lancamentos"
+      | "categorias"
+      | "contas"
+      | "regras"
+      | "importacoes"
+      | "conexoes"
+      | "investimentos",
     atual: T[],
     vindos: (T & { ordem?: number })[] | undefined,
     ordenar: "ordem" | ((x: T, y: T) => number),
@@ -220,6 +232,18 @@ export function aplicarRemoto(
   out.regras = lista("regras", s.regras, a.regras, () => 0);
   out.categorias = lista("categorias", s.categorias, a.categorias, "ordem");
   out.contas = lista("contas", s.contas, a.contas, "ordem");
+  // Só o servidor altera conexões e investimentos.
+  if (a.conexoes?.length || a.exclusoes?.conexoes?.length)
+    out.conexoes = lista("conexoes", s.conexoes ?? [], a.conexoes, (x, y) =>
+      x.conector.localeCompare(y.conector),
+    );
+  if (a.investimentos?.length || a.exclusoes?.investimentos?.length)
+    out.investimentos = lista(
+      "investimentos",
+      s.investimentos ?? [],
+      a.investimentos,
+      (x, y) => y.saldo - x.saldo,
+    );
 
   const excOrc = a.exclusoes?.orcamentos ?? [];
   if (a.orcamentos?.length || excOrc.length) {

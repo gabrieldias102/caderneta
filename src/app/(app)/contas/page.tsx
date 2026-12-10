@@ -21,6 +21,8 @@ import { diasAte, parcelasAtivas, periodo } from "@/lib/derive";
 import { addMonths, brl, brl0, fmtD, monLabel } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Conta } from "@/lib/types";
+import { BancosConectados } from "@/components/conexoes/bancos-conectados";
+import { Patrimonio } from "@/components/conexoes/patrimonio";
 import { ContaDialog, type ContaEmEdicao } from "./_components/conta-dialog";
 
 export default function Contas() {
@@ -37,6 +39,9 @@ export default function Contas() {
         title="Contas e cartões"
       />
 
+      <BancosConectados />
+      <Patrimonio />
+
       <Grupo
         titulo="Contas"
         acao="Nova conta"
@@ -51,6 +56,7 @@ export default function Contas() {
                 <div className="font-semibold">{c.nome}</div>
                 <div className="text-xs text-neutral-700">{c.sub}</div>
               </div>
+              {c.conexaoId && <Tag size="sm">Automática</Tag>}
               <Editar
                 c={c}
                 onClick={() => setEdicao({ tipo: c.tipo, conta: c })}
@@ -143,6 +149,7 @@ function CartaoCard({
           <div className="font-semibold">{c.nome}</div>
           <div className="text-xs text-neutral-700">{c.sub}</div>
         </div>
+        {c.conexaoId && <Tag size="sm">Automática</Tag>}
         {c.vencimento && (
           <Tag variant={dias >= 0 && dias <= 10 ? "accent" : "neutral"}>
             Vence {fmtD(c.vencimento)}
@@ -164,17 +171,19 @@ function CartaoCard({
         <span>{brl0(limite - fatura)} disponível</span>
         <span>Limite {brl0(limite)}</span>
       </div>
-      <Link
-        href="/importar"
-        onClick={() => {
-          resetImp();
-          setImp({ dest: c.id });
-        }}
-        className={cn(buttonVariants(), "justify-start")}
-      >
-        <Upload size={16} />
-        Importar fatura
-      </Link>
+      {!c.conexaoId && (
+        <Link
+          href="/importar"
+          onClick={() => {
+            resetImp();
+            setImp({ dest: c.id });
+          }}
+          className={cn(buttonVariants(), "justify-start")}
+        >
+          <Upload size={16} />
+          Importar fatura
+        </Link>
+      )}
     </Card>
   );
 }

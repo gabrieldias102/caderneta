@@ -11,9 +11,12 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  // Logos dos bancos (Pluggy).
+  "img-src 'self' blob: data: https://cdn.pluggy.ai",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.pluggy.ai",
+  // Widget de conexão com bancos (Pluggy Connect) roda num iframe.
+  "frame-src https://connect.pluggy.ai",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

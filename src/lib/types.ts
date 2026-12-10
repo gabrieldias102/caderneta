@@ -22,6 +22,10 @@ export interface Conta {
   faturaAtual?: number;
   fechamento?: ISODate;
   vencimento?: ISODate;
+  /** Conexão Open Finance que mantém a conta atualizada (só leitura). */
+  conexaoId?: string;
+  /** Id da conta no provedor (só leitura). */
+  externalId?: string;
 }
 
 export interface Parcela {
@@ -47,7 +51,35 @@ export interface Lancamento {
   parcela?: Parcela;
   compartilhado?: boolean;
   importacaoId?: string;
-  origem: "arquivo" | "manual" | "exemplo";
+  origem: "arquivo" | "manual" | "exemplo" | "openfinance";
+  /** Id da transação no banco/provedor (só leitura). */
+  externalId?: string;
+}
+
+/** Conexão com um banco via Open Finance (mantida pelo servidor). */
+export interface Conexao {
+  id: string;
+  conector: string;
+  imagem?: string;
+  cor?: string;
+  /** UPDATED, UPDATING, LOGIN_ERROR, OUTDATED, WAITING_USER_INPUT… */
+  status: string;
+  execucao?: string;
+  erro?: string;
+  /** ISO; ausente = consentimento sem prazo. */
+  consentimentoAte?: string;
+  sincronizadaEm?: string;
+}
+
+export interface Investimento {
+  id: string;
+  conexaoId: string;
+  nome: string;
+  tipo: string;
+  subtipo?: string;
+  saldo: number;
+  instituicao?: string;
+  vencimento?: ISODate;
 }
 
 export interface Regra {
@@ -133,6 +165,9 @@ export interface DataState {
   /** Grupo de contas compartilhadas; ausente até o usuário criar um. */
   grupo?: Grupo;
   resumoIA?: { mes: string; texto: string };
+  /** Só leitura: conexões com bancos e investimentos que elas trazem. */
+  conexoes?: Conexao[];
+  investimentos?: Investimento[];
 }
 
 export interface InfoConta {
@@ -148,7 +183,9 @@ export type Colecao =
   | "contas"
   | "regras"
   | "importacoes"
-  | "orcamentos";
+  | "orcamentos"
+  | "conexoes"
+  | "investimentos";
 
 /** Resposta de `GET /api/sync?desde=N`: o que mudou no servidor desde a revisão N. */
 export interface Alteracoes {
@@ -161,6 +198,8 @@ export interface Alteracoes {
   regras?: Regra[];
   importacoes?: Importacao[];
   orcamentos?: { categoriaId: string; limite: number }[];
+  conexoes?: Conexao[];
+  investimentos?: Investimento[];
   exclusoes?: Partial<Record<Colecao, string[]>>;
   perfil?: {
     nome: string;

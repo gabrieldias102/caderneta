@@ -8,6 +8,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  uniqueIndex,
   text,
   timestamp,
   uuid,
@@ -110,8 +111,15 @@ export const contas = pgTable(
     fechamento: date("fechamento"),
     vencimento: date("vencimento"),
     ordem: integer("ordem").notNull().default(0),
+    /** Conexão (Open Finance) que mantém esta conta atualizada. */
+    conexaoId: text("conexao_id"),
+    /** Id da conta no provedor (Pluggy). */
+    externalId: text("external_id"),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    uniqueIndex("contas_user_external_idx").on(t.userId, t.externalId),
+  ],
 );
 
 export const lancamentos = pgTable(
@@ -132,8 +140,10 @@ export const lancamentos = pgTable(
     compartilhado: boolean("compartilhado").notNull().default(false),
     importacaoId: text("importacao_id"),
     origem: text("origem", {
-      enum: ["arquivo", "manual", "exemplo"],
+      enum: ["arquivo", "manual", "exemplo", "openfinance"],
     }).notNull(),
+    /** Id da transação no provedor (Pluggy); também liga um lançamento importado por arquivo. */
+    externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -143,6 +153,7 @@ export const lancamentos = pgTable(
     index("lancamentos_user_data_idx").on(t.userId, t.data),
     index("lancamentos_user_conta_idx").on(t.userId, t.contaId),
     index("lancamentos_user_rev_idx").on(t.userId, t.rev),
+    uniqueIndex("lancamentos_user_external_idx").on(t.userId, t.externalId),
   ],
 );
 
@@ -211,6 +222,8 @@ export const exclusoes = pgTable(
         "regras",
         "importacoes",
         "orcamentos",
+        "conexoes",
+        "investimentos",
       ],
     }).notNull(),
     id: text("id").notNull(),
@@ -288,4 +301,50 @@ export const uso = pgTable(
     n: integer("n").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.recurso, t.periodo] })],
+);
+
+/** Conexões com bancos via Open Finance (um item da Pluggy cada). Mantidas só pelo servidor. */
+export const conexoes = pgTable(
+  "conexoes",
+  {
+    ...owned,
+    provedor: text("provedor", { enum: ["pluggy"] })
+      .notNull()
+      .default("pluggy"),
+    conector: text("conector").notNull(),
+    conectorId: integer("conector_id"),
+    imagem: text("imagem"),
+    cor: text("cor"),
+    /** Status do item no provedor (UPDATED, UPDATING, LOGIN_ERROR, OUTDATED, WAITING_USER_INPUT…). */
+    status: text("status").notNull(),
+    execucao: text("execucao"),
+    erro: text("erro"),
+    consentimentoAte: timestamp("consentimento_ate", { withTimezone: true }),
+    sincronizadaEm: timestamp("sincronizada_em", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    // O webhook chega só com o id do item: encontra o dono por ele.
+    uniqueIndex("conexoes_id_idx").on(t.id),
+  ],
+);
+
+/** Investimentos trazidos pelas conexões (posição atual). */
+export const investimentos = pgTable(
+  "investimentos",
+  {
+    ...owned,
+    conexaoId: text("conexao_id").notNull(),
+    nome: text("nome").notNull(),
+    tipo: text("tipo").notNull(),
+    subtipo: text("subtipo"),
+    saldo: dinheiro("saldo").notNull(),
+    instituicao: text("instituicao"),
+    vencimento: date("vencimento"),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
