@@ -8,7 +8,9 @@ import { CATEGORIAS, seedState } from "@/lib/seed";
 import type {
   Alteracoes,
   Colecao,
+  Conexao,
   Conta,
+  Investimento,
   DataState,
   Grupo,
   Lancamento,
@@ -18,7 +20,7 @@ import { PLANOS } from "@/lib/planos";
 import { VERSOES_DOCUMENTOS } from "@/lib/documentos";
 import type { syncSchema } from "./validacao";
 
-type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Leitor = DB | Tx;
 
 export const PREFS_PADRAO: Prefs = {
@@ -81,8 +83,34 @@ function lancamentoDe(r: typeof t.lancamentos.$inferSelect): Lancamento {
     compartilhado: r.compartilhado || null,
     importacaoId: r.importacaoId,
     origem: r.origem,
+    externalId: r.externalId,
   }) as Lancamento;
 }
+
+export const conexaoDe = (c: typeof t.conexoes.$inferSelect): Conexao =>
+  semNulos({
+    id: c.id,
+    conector: c.conector,
+    imagem: c.imagem,
+    cor: c.cor,
+    status: c.status,
+    execucao: c.execucao,
+    erro: c.erro,
+    consentimentoAte: c.consentimentoAte?.toISOString() ?? null,
+    sincronizadaEm: c.sincronizadaEm?.toISOString() ?? null,
+  }) as Conexao;
+
+const investimentoDe = (i: typeof t.investimentos.$inferSelect): Investimento =>
+  semNulos({
+    id: i.id,
+    conexaoId: i.conexaoId,
+    nome: i.nome,
+    tipo: i.tipo,
+    subtipo: i.subtipo,
+    saldo: i.saldo,
+    instituicao: i.instituicao,
+    vencimento: i.vencimento,
+  }) as Investimento;
 
 function contaRow(
   userId: string,
@@ -178,46 +206,63 @@ async function infoConta(r: Leitor, userId: string) {
   };
 }
 
-export async function carregarEstado(user: {
-  id: string;
-  nome: string;
-  email: string;
-}): Promise<DataState & { rev: number }> {
+/** Todos os dados do usuário. Com `dentroDe`, lê na transação dada (que já tem a trava). */
+export async function carregarEstado(
+  user: {
+    id: string;
+    nome: string;
+    email: string;
+  },
+  dentroDe?: Tx,
+): Promise<DataState & { rev: number }> {
   const u = user.id;
-  return instantaneo(async (tx) => {
+  const ler = <T>(fn: (tx: Tx) => Promise<T>) =>
+    dentroDe ? fn(dentroDe) : instantaneo(fn);
+  return ler(async (tx) => {
     const [perfil] = await tx
       .select()
       .from(t.perfis)
       .where(eq(t.perfis.userId, u));
-    const [cats, contas, lancs, regras, orcs, imps, conta] = await Promise.all([
-      tx
-        .select()
-        .from(t.categorias)
-        .where(eq(t.categorias.userId, u))
-        .orderBy(asc(t.categorias.ordem)),
-      tx
-        .select()
-        .from(t.contas)
-        .where(eq(t.contas.userId, u))
-        .orderBy(asc(t.contas.ordem)),
-      tx
-        .select()
-        .from(t.lancamentos)
-        .where(eq(t.lancamentos.userId, u))
-        .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
-      tx
-        .select()
-        .from(t.regras)
-        .where(eq(t.regras.userId, u))
-        .orderBy(asc(t.regras.createdAt)),
-      tx.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
-      tx
-        .select()
-        .from(t.importacoes)
-        .where(eq(t.importacoes.userId, u))
-        .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
-      infoConta(tx, u),
-    ]);
+    const [cats, contas, lancs, regras, orcs, imps, conta, cons, invs] =
+      await Promise.all([
+        tx
+          .select()
+          .from(t.categorias)
+          .where(eq(t.categorias.userId, u))
+          .orderBy(asc(t.categorias.ordem)),
+        tx
+          .select()
+          .from(t.contas)
+          .where(eq(t.contas.userId, u))
+          .orderBy(asc(t.contas.ordem)),
+        tx
+          .select()
+          .from(t.lancamentos)
+          .where(eq(t.lancamentos.userId, u))
+          .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
+        tx
+          .select()
+          .from(t.regras)
+          .where(eq(t.regras.userId, u))
+          .orderBy(asc(t.regras.createdAt)),
+        tx.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
+        tx
+          .select()
+          .from(t.importacoes)
+          .where(eq(t.importacoes.userId, u))
+          .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
+        infoConta(tx, u),
+        tx
+          .select()
+          .from(t.conexoes)
+          .where(eq(t.conexoes.userId, u))
+          .orderBy(asc(t.conexoes.conector)),
+        tx
+          .select()
+          .from(t.investimentos)
+          .where(eq(t.investimentos.userId, u))
+          .orderBy(desc(t.investimentos.saldo)),
+      ]);
     return {
       version: 1,
       rev: perfil?.rev ?? 0,
@@ -232,6 +277,8 @@ export async function carregarEstado(user: {
         orcs.map((o) => [o.categoriaId, o.limite]),
       ),
       importacoes: imps.map(importacaoDe),
+      conexoes: cons.map(conexaoDe),
+      investimentos: invs.map(investimentoDe),
       prefs: { ...PREFS_PADRAO, ...(perfil?.prefs ?? {}) },
       ...(perfil?.grupo ? { grupo: perfil.grupo as Grupo } : {}),
       ...(perfil?.resumoIA ? { resumoIA: perfil.resumoIA } : {}),
@@ -265,22 +312,27 @@ export async function alteracoesDesde(
         | typeof t.contas
         | typeof t.regras
         | typeof t.importacoes
-        | typeof t.orcamentos,
+        | typeof t.orcamentos
+        | typeof t.conexoes
+        | typeof t.investimentos,
     >(
       table: T,
     ) => and(eq(table.userId, u), gt(table.rev, desde));
-    const [cats, contas, lancs, regras, imps, orcs, excl] = await Promise.all([
-      tx.select().from(t.categorias).where(novo(t.categorias)),
-      tx.select().from(t.contas).where(novo(t.contas)),
-      tx.select().from(t.lancamentos).where(novo(t.lancamentos)),
-      tx.select().from(t.regras).where(novo(t.regras)),
-      tx.select().from(t.importacoes).where(novo(t.importacoes)),
-      tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
-      tx
-        .select({ colecao: t.exclusoes.colecao, id: t.exclusoes.id })
-        .from(t.exclusoes)
-        .where(and(eq(t.exclusoes.userId, u), gt(t.exclusoes.rev, desde))),
-    ]);
+    const [cats, contas, lancs, regras, imps, orcs, cons, invs, excl] =
+      await Promise.all([
+        tx.select().from(t.categorias).where(novo(t.categorias)),
+        tx.select().from(t.contas).where(novo(t.contas)),
+        tx.select().from(t.lancamentos).where(novo(t.lancamentos)),
+        tx.select().from(t.regras).where(novo(t.regras)),
+        tx.select().from(t.importacoes).where(novo(t.importacoes)),
+        tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
+        tx.select().from(t.conexoes).where(novo(t.conexoes)),
+        tx.select().from(t.investimentos).where(novo(t.investimentos)),
+        tx
+          .select({ colecao: t.exclusoes.colecao, id: t.exclusoes.id })
+          .from(t.exclusoes)
+          .where(and(eq(t.exclusoes.userId, u), gt(t.exclusoes.rev, desde))),
+      ]);
 
     const out: Alteracoes = { rev };
     if (cats.length)
@@ -295,6 +347,8 @@ export async function alteracoesDesde(
         categoriaId: o.categoriaId,
         limite: o.limite,
       }));
+    if (cons.length) out.conexoes = cons.map(conexaoDe);
+    if (invs.length) out.investimentos = invs.map(investimentoDe);
     if (excl.length) {
       const e: Partial<Record<Colecao, string[]>> = {};
       for (const x of excl) (e[x.colecao] ??= []).push(x.id);
@@ -312,7 +366,7 @@ export async function alteracoesDesde(
 }
 
 /** Garante a linha de perfil e reserva a próxima revisão do usuário. A linha fica travada até o fim da transação: as gravações de um mesmo usuário acontecem uma de cada vez. */
-async function proximaRev(tx: Tx, userId: string): Promise<number> {
+export async function proximaRev(tx: Tx, userId: string): Promise<number> {
   const [r] = await tx
     .insert(t.perfis)
     .values({ userId, prefs: PREFS_PADRAO, rev: 1 })

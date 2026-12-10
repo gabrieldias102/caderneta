@@ -33,7 +33,7 @@ export const lancamentoSchema = z.object({
     .optional(),
   compartilhado: z.boolean().optional(),
   importacaoId: id.optional(),
-  origem: z.enum(["arquivo", "manual", "exemplo"]),
+  origem: z.enum(["arquivo", "manual", "exemplo", "openfinance"]),
 });
 
 export const categoriaSchema = z.object({
@@ -161,4 +161,9 @@ export const entrarSchema = z.object({
 
 export const excluirContaSchema = z.object({
   senha: z.string().min(1, "Informe sua senha").max(200),
+});
+
+export const itemSchema = z.object({ itemId: z.string().min(1).max(100) });
+export const tokenConexaoSchema = z.object({
+  itemId: z.string().min(1).max(100).optional(),
 });

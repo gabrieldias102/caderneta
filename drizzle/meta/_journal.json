@@ -22,6 +22,13 @@
       "when": 1796904980170,
       "tag": "0002_fase_0",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796912547470,
+      "tag": "0003_open_finance",
+      "breakpoints": true
     }
   ]
 }
