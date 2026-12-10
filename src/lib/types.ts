@@ -175,6 +175,8 @@ export interface InfoConta {
   plano: { id: PlanoId; nome: string };
   /** Termos ou política em versão ainda não aceita. */
   documentosPendentes: DocumentoId[];
+  /** Autorizou o assistente de IA a ler os lançamentos. */
+  assistente?: boolean;
 }
 
 export type Colecao =

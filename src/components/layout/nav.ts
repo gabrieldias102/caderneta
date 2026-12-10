@@ -4,6 +4,7 @@ import {
   House,
   List,
   SlidersHorizontal,
+  Sparkles,
   Target,
   Upload,
   Users,
@@ -21,6 +22,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Início", Icon: House },
+  { href: "/assistente", label: "Assistente", Icon: Sparkles },
   { href: "/lancamentos", label: "Lançamentos", Icon: List },
   {
     href: "/importar",

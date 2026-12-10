@@ -17,7 +17,7 @@ import type {
   Prefs,
 } from "@/lib/types";
 import { PLANOS } from "@/lib/planos";
-import { VERSOES_DOCUMENTOS } from "@/lib/documentos";
+import { VERSAO_ASSISTENTE, VERSOES_DOCUMENTOS } from "@/lib/documentos";
 import type { syncSchema } from "./validacao";
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -203,6 +203,9 @@ async function infoConta(r: Leitor, userId: string) {
     emailVerificado: !!u?.verificado,
     plano: { id: plano.id, nome: plano.nome },
     documentosPendentes: pendentes,
+    assistente: aceites.some(
+      (x) => x.documento === "assistente" && x.versao === VERSAO_ASSISTENTE,
+    ),
   };
 }
 

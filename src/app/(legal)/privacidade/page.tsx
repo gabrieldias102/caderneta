@@ -43,6 +43,16 @@ export default function Privacidade() {
           importações (nome do arquivo e quantidade de lançamentos).
         </li>
         <li>
+          <strong>Bancos conectados (Open Finance), se você conectar:</strong>{" "}
+          saldos, faturas, limites, lançamentos dos últimos 12 meses e
+          investimentos, trazidos com a sua autorização no sistema do Banco
+          Central. Nunca recebemos nem guardamos a senha do seu banco.
+        </li>
+        <li>
+          <strong>Conversas com o assistente, se você ativá-lo:</strong> suas
+          perguntas e as respostas, até você apagá-las.
+        </li>
+        <li>
           <strong>Preferências:</strong> tema, alertas e outras configurações.
         </li>
         <li>
@@ -87,13 +97,26 @@ export default function Privacidade() {
       </p>
 
       <h2>4. Inteligência artificial</h2>
+      <p>Usamos o modelo Claude, da Anthropic, em dois recursos:</p>
+      <ul>
+        <li>
+          <strong>Resumo do mês:</strong> envia só{" "}
+          <strong>totais agregados</strong> (receitas, despesas e valores por
+          categoria do mês atual e do anterior). Lançamentos individuais,
+          descrições e estabelecimentos não são enviados.
+        </li>
+        <li>
+          <strong>Assistente:</strong> só funciona depois que você o autoriza, e
+          você pode desativá-lo a qualquer momento. Para responder, ele envia à
+          Anthropic a sua pergunta e as partes dos seus dados necessárias para a
+          resposta: datas, descrições, valores e categorias de lançamentos,
+          nomes e saldos de contas e cartões, orçamentos e investimentos (base
+          legal: consentimento, art. 7º, I).
+        </li>
+      </ul>
       <p>
-        O resumo do mês por IA envia à Anthropic (empresa que fornece o modelo
-        Claude) apenas <strong>totais agregados</strong>: receitas, despesas e
-        valores por categoria do mês atual e do anterior. Lançamentos
-        individuais, descrições e estabelecimentos não são enviados. Recursos
-        futuros que precisem enviar mais detalhes à IA só serão ativados com o
-        seu consentimento específico.
+        A Anthropic trata esses dados em nosso nome, apenas para gerar as
+        respostas, e não os usa para treinar seus modelos.
       </p>
 
       <h2>5. Com quem compartilhamos</h2>
@@ -104,7 +127,13 @@ export default function Privacidade() {
       <ul>
         <li>Vercel: hospedagem do app.</li>
         <li>Neon: banco de dados (Postgres).</li>
-        <li>Anthropic: resumo por IA, só com os agregados descritos acima.</li>
+        <li>
+          Anthropic: resumo do mês e assistente, como descrito na seção 4.
+        </li>
+        <li>
+          Pluggy: conexão com bancos pelo Open Finance, só se você conectar um
+          banco.
+        </li>
         <li>Resend: envio dos e-mails da conta.</li>
       </ul>
       <p>

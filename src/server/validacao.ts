@@ -167,3 +167,13 @@ export const itemSchema = z.object({ itemId: z.string().min(1).max(100) });
 export const tokenConexaoSchema = z.object({
   itemId: z.string().min(1).max(100).optional(),
 });
+
+export const perguntaSchema = z.object({
+  conversaId: z.uuid().optional(),
+  texto: z
+    .string()
+    .trim()
+    .min(1, "Escreva uma pergunta")
+    .max(2000, "Pergunta longa demais (até 2.000 caracteres)"),
+});
+export const autorizacaoSchema = z.object({ permitir: z.boolean() });
