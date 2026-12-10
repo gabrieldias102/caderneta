@@ -260,7 +260,10 @@ export const consentimentos = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    documento: text("documento", { enum: ["termos", "privacidade"] }).notNull(),
+    /** "assistente" = autorização para o chat de IA ler os lançamentos (revogável). */
+    documento: text("documento", {
+      enum: ["termos", "privacidade", "assistente"],
+    }).notNull(),
     versao: text("versao").notNull(),
     aceitoEm: timestamp("aceito_em", { withTimezone: true })
       .notNull()
@@ -347,4 +350,52 @@ export const investimentos = pgTable(
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/** Conversas com o assistente de IA. Ficam só no servidor (não entram no sync). */
+export const conversas = pgTable(
+  "conversas",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuid("id").notNull().defaultRandom(),
+    titulo: text("titulo").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    index("conversas_user_updated_idx").on(t.userId, t.updatedAt),
+  ],
+);
+
+export const mensagensChat = pgTable(
+  "mensagens_chat",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuid("id").notNull().defaultRandom(),
+    conversaId: uuid("conversa_id").notNull(),
+    papel: text("papel", { enum: ["user", "assistant"] }).notNull(),
+    texto: text("texto").notNull(),
+    /** Ferramentas consultadas para chegar à resposta (só para exibir). */
+    ferramentas: jsonb("ferramentas").$type<string[]>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    index("mensagens_chat_conversa_idx").on(
+      t.userId,
+      t.conversaId,
+      t.createdAt,
+    ),
+  ],
 );

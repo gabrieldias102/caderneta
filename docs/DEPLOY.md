@@ -22,7 +22,7 @@ navegador ──► Vercel (gru1 · São Paulo)
 | ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                  | sim               | App em execução. Deve ser a URL **com pooler**.                                                                                                          |
 | `DATABASE_URL_UNPOOLED`         | só para migrar    | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`.                                                                              |
-| `ANTHROPIC_API_KEY`             | não               | Resumo do mês por IA. Sem ela, a tela mostra um resumo montado localmente.                                                                               |
+| `ANTHROPIC_API_KEY`             | não               | Resumo do mês por IA e Assistente. Sem ela, o resumo é montado localmente e o Assistente fica indisponível.                                              |
 | `APP_URL`                       | sim               | Endereço público (`https://…`) usado nos links dos e-mails.                                                                                              |
 | `RESEND_API_KEY`                | sim               | Envio dos e-mails de confirmação e de redefinição de senha.                                                                                              |
 | `EMAIL_FROM`                    | sim               | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`).                                                                              |
@@ -110,7 +110,7 @@ Ainda falta (em ordem de importância para quem guarda dados financeiros de terc
 - [ ] **Backups**: confirme a janela de restauração (PITR) do plano do banco. Nos planos gratuitos ela é curta. Para dados reais, considere um plano pago ou um `pg_dump` agendado.
 - [ ] **Monitoramento**: ative os logs e alertas da Vercel. Os erros de `/api/sync` saem com `console.error("sync falhou")`.
 - [ ] **CSP mais estrita**: a atual usa `'unsafe-inline'` para manter as páginas estáticas. Para tirar, é preciso nonce no `proxy.ts` e renderização dinâmica (veja `node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`).
-- [ ] **Custo da IA**: `/api/resumo` usa um modelo grande. Acompanhe o gasto no console da Anthropic e defina um limite de gasto lá.
+- [ ] **Custo da IA**: `/api/resumo` e `/api/assistente` usam um modelo grande, e cada pergunta ao Assistente pode fazer várias chamadas (até 8, uma por consulta). As cotas do plano limitam o uso por pessoa (Grátis: 30 perguntas/mês). Acompanhe o gasto no console da Anthropic e defina um limite de gasto lá.
 
 ## Limites da plataforma a ter em mente
 
