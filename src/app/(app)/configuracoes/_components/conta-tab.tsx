@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Mail, MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -112,15 +113,39 @@ export function ContaTab() {
       />
       <SettingRow
         title={data.nome}
-        description={<span className="block truncate">{data.email}</span>}
+        description={
+          <span className="block truncate">
+            {data.email}
+            {data.conta && !data.conta.emailVerificado && " · não confirmado"}
+          </span>
+        }
         action={<Button onClick={sair}>Sair</Button>}
       />
+      {data.conta && (
+        <SettingRow
+          title={`Plano ${data.conta.plano.nome}`}
+          description={
+            data.conta.plano.id === "gratis"
+              ? "Todos os recursos atuais estão incluídos. Planos com conexão automática com bancos chegam em breve."
+              : "Obrigado por apoiar a Caderneta."
+          }
+        />
+      )}
       <SettingRow
         title="Exportar meus dados"
         description="Baixa lançamentos, contas, regras e preferências num arquivo JSON."
         action={<Button onClick={exportar}>Exportar</Button>}
       />
       <ExcluirConta />
+      <SettingRow
+        title="Privacidade"
+        description="O que guardamos, com quem compartilhamos e seus direitos."
+      >
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-md">
+          <Link href="/privacidade">Política de Privacidade</Link>
+          <Link href="/termos">Termos de Uso</Link>
+        </div>
+      </SettingRow>
       <SettingRow
         title="Fale comigo"
         description="Dúvidas, sugestões ou algo que não funcionou? Mande uma mensagem."

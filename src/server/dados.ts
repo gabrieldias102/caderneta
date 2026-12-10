@@ -1,14 +1,25 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db, type DB } from "@/db";
 import * as t from "@/db/schema";
 import { CATEGORIAS, seedState } from "@/lib/seed";
-import type { Conta, DataState, Grupo, Lancamento, Prefs } from "@/lib/types";
+import type {
+  Alteracoes,
+  Colecao,
+  Conta,
+  DataState,
+  Grupo,
+  Lancamento,
+  Prefs,
+} from "@/lib/types";
+import { PLANOS } from "@/lib/planos";
+import { VERSOES_DOCUMENTOS } from "@/lib/documentos";
 import type { syncSchema } from "./validacao";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+type Leitor = DB | Tx;
 
 export const PREFS_PADRAO: Prefs = {
   budget: true,
@@ -97,72 +108,220 @@ function contaRow(
 
 /* ── Leitura ─────────────────────────────────────────────────────────────── */
 
+const categoriaDe = (c: typeof t.categorias.$inferSelect) => ({
+  id: c.id,
+  nome: c.nome,
+});
+const contaDe = ({
+  userId: _u,
+  ordem: _o,
+  rev: _r,
+  ...c
+}: typeof t.contas.$inferSelect) => semNulos(c) as Conta;
+const regraDe = (r: typeof t.regras.$inferSelect) => ({
+  id: r.id,
+  estabelecimento: r.estabelecimento,
+  categoriaId: r.categoriaId,
+  origem: r.origem,
+});
+const importacaoDe = (i: typeof t.importacoes.$inferSelect) => ({
+  id: i.id,
+  arquivo: i.arquivo,
+  contaId: i.contaId,
+  data: i.data,
+  total: i.total,
+  ignorados: i.ignorados,
+});
+
+/** Leituras consistentes entre si: tudo vem do mesmo instante do banco. */
+const instantaneo = <T>(fn: (tx: Tx) => Promise<T>) =>
+  db.transaction(fn, {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
+
+/** Informações da conta que o app mostra, mas não sincroniza. */
+async function infoConta(r: Leitor, userId: string) {
+  const [[u], [a], aceites] = await Promise.all([
+    r
+      .select({ verificado: t.users.emailVerificadoEm })
+      .from(t.users)
+      .where(eq(t.users.id, userId)),
+    r.select().from(t.assinaturas).where(eq(t.assinaturas.userId, userId)),
+    r
+      .select({
+        documento: t.consentimentos.documento,
+        versao: t.consentimentos.versao,
+      })
+      .from(t.consentimentos)
+      .where(eq(t.consentimentos.userId, userId)),
+  ]);
+  const vigente =
+    a &&
+    a.status !== "cancelada" &&
+    !(a.validoAte && a.validoAte.getTime() < Date.now());
+  const plano = PLANOS[vigente ? a.plano : "gratis"];
+  const pendentes = (
+    Object.entries(VERSOES_DOCUMENTOS) as [
+      keyof typeof VERSOES_DOCUMENTOS,
+      string,
+    ][]
+  )
+    .filter(
+      ([doc, v]) => !aceites.some((x) => x.documento === doc && x.versao === v),
+    )
+    .map(([doc]) => doc);
+  return {
+    emailVerificado: !!u?.verificado,
+    plano: { id: plano.id, nome: plano.nome },
+    documentosPendentes: pendentes,
+  };
+}
+
 export async function carregarEstado(user: {
   id: string;
   nome: string;
   email: string;
-}): Promise<DataState> {
+}): Promise<DataState & { rev: number }> {
   const u = user.id;
-  const [perfil] = await db
-    .select()
-    .from(t.perfis)
-    .where(eq(t.perfis.userId, u));
-  const [cats, contas, lancs, regras, orcs, imps] = await Promise.all([
-    db
+  return instantaneo(async (tx) => {
+    const [perfil] = await tx
       .select()
-      .from(t.categorias)
-      .where(eq(t.categorias.userId, u))
-      .orderBy(asc(t.categorias.ordem)),
-    db
+      .from(t.perfis)
+      .where(eq(t.perfis.userId, u));
+    const [cats, contas, lancs, regras, orcs, imps, conta] = await Promise.all([
+      tx
+        .select()
+        .from(t.categorias)
+        .where(eq(t.categorias.userId, u))
+        .orderBy(asc(t.categorias.ordem)),
+      tx
+        .select()
+        .from(t.contas)
+        .where(eq(t.contas.userId, u))
+        .orderBy(asc(t.contas.ordem)),
+      tx
+        .select()
+        .from(t.lancamentos)
+        .where(eq(t.lancamentos.userId, u))
+        .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
+      tx
+        .select()
+        .from(t.regras)
+        .where(eq(t.regras.userId, u))
+        .orderBy(asc(t.regras.createdAt)),
+      tx.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
+      tx
+        .select()
+        .from(t.importacoes)
+        .where(eq(t.importacoes.userId, u))
+        .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
+      infoConta(tx, u),
+    ]);
+    return {
+      version: 1,
+      rev: perfil?.rev ?? 0,
+      nome: user.nome,
+      email: user.email,
+      conta,
+      categorias: cats.map(categoriaDe),
+      contas: contas.map(contaDe),
+      lancamentos: lancs.map(lancamentoDe),
+      regras: regras.map(regraDe),
+      orcamentos: Object.fromEntries(
+        orcs.map((o) => [o.categoriaId, o.limite]),
+      ),
+      importacoes: imps.map(importacaoDe),
+      prefs: { ...PREFS_PADRAO, ...(perfil?.prefs ?? {}) },
+      ...(perfil?.grupo ? { grupo: perfil.grupo as Grupo } : {}),
+      ...(perfil?.resumoIA ? { resumoIA: perfil.resumoIA } : {}),
+    };
+  });
+}
+
+/**
+ * O que mudou depois da revisão `desde`: linhas novas ou alteradas (inteiras)
+ * e ids excluídos. Se os dados foram substituídos depois de `desde`
+ * (dados de exemplo), devolve `reset` e o cliente recarrega tudo.
+ */
+export async function alteracoesDesde(
+  user: { id: string; nome: string },
+  desde: number,
+): Promise<Alteracoes> {
+  const u = user.id;
+  return instantaneo(async (tx) => {
+    const [perfil] = await tx
       .select()
-      .from(t.contas)
-      .where(eq(t.contas.userId, u))
-      .orderBy(asc(t.contas.ordem)),
-    db
-      .select()
-      .from(t.lancamentos)
-      .where(eq(t.lancamentos.userId, u))
-      .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
-    db
-      .select()
-      .from(t.regras)
-      .where(eq(t.regras.userId, u))
-      .orderBy(asc(t.regras.createdAt)),
-    db.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
-    db
-      .select()
-      .from(t.importacoes)
-      .where(eq(t.importacoes.userId, u))
-      .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
-  ]);
-  return {
-    version: 1,
-    nome: user.nome,
-    email: user.email,
-    categorias: cats.map((c) => ({ id: c.id, nome: c.nome })),
-    contas: contas.map(
-      ({ userId: _u, ordem: _o, ...c }) => semNulos(c) as Conta,
-    ),
-    lancamentos: lancs.map(lancamentoDe),
-    regras: regras.map((r) => ({
-      id: r.id,
-      estabelecimento: r.estabelecimento,
-      categoriaId: r.categoriaId,
-      origem: r.origem,
-    })),
-    orcamentos: Object.fromEntries(orcs.map((o) => [o.categoriaId, o.limite])),
-    importacoes: imps.map((i) => ({
-      id: i.id,
-      arquivo: i.arquivo,
-      contaId: i.contaId,
-      data: i.data,
-      total: i.total,
-      ignorados: i.ignorados,
-    })),
-    prefs: { ...PREFS_PADRAO, ...(perfil?.prefs ?? {}) },
-    ...(perfil?.grupo ? { grupo: perfil.grupo as Grupo } : {}),
-    ...(perfil?.resumoIA ? { resumoIA: perfil.resumoIA } : {}),
-  };
+      .from(t.perfis)
+      .where(eq(t.perfis.userId, u));
+    const rev = perfil?.rev ?? 0;
+    if (perfil && desde < perfil.resetRev) return { rev, reset: true };
+    if (desde >= rev) return { rev };
+
+    const novo = <
+      T extends
+        | typeof t.lancamentos
+        | typeof t.categorias
+        | typeof t.contas
+        | typeof t.regras
+        | typeof t.importacoes
+        | typeof t.orcamentos,
+    >(
+      table: T,
+    ) => and(eq(table.userId, u), gt(table.rev, desde));
+    const [cats, contas, lancs, regras, imps, orcs, excl] = await Promise.all([
+      tx.select().from(t.categorias).where(novo(t.categorias)),
+      tx.select().from(t.contas).where(novo(t.contas)),
+      tx.select().from(t.lancamentos).where(novo(t.lancamentos)),
+      tx.select().from(t.regras).where(novo(t.regras)),
+      tx.select().from(t.importacoes).where(novo(t.importacoes)),
+      tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
+      tx
+        .select({ colecao: t.exclusoes.colecao, id: t.exclusoes.id })
+        .from(t.exclusoes)
+        .where(and(eq(t.exclusoes.userId, u), gt(t.exclusoes.rev, desde))),
+    ]);
+
+    const out: Alteracoes = { rev };
+    if (cats.length)
+      out.categorias = cats.map((c) => ({ ...categoriaDe(c), ordem: c.ordem }));
+    if (contas.length)
+      out.contas = contas.map((c) => ({ ...contaDe(c), ordem: c.ordem }));
+    if (lancs.length) out.lancamentos = lancs.map(lancamentoDe);
+    if (regras.length) out.regras = regras.map(regraDe);
+    if (imps.length) out.importacoes = imps.map(importacaoDe);
+    if (orcs.length)
+      out.orcamentos = orcs.map((o) => ({
+        categoriaId: o.categoriaId,
+        limite: o.limite,
+      }));
+    if (excl.length) {
+      const e: Partial<Record<Colecao, string[]>> = {};
+      for (const x of excl) (e[x.colecao] ??= []).push(x.id);
+      out.exclusoes = e;
+    }
+    if (perfil && perfil.perfilRev > desde)
+      out.perfil = {
+        nome: user.nome,
+        prefs: { ...PREFS_PADRAO, ...perfil.prefs },
+        grupo: (perfil.grupo as Grupo | null) ?? null,
+        resumoIA: perfil.resumoIA ?? null,
+      };
+    return out;
+  });
+}
+
+/** Garante a linha de perfil e reserva a próxima revisão do usuário. A linha fica travada até o fim da transação: as gravações de um mesmo usuário acontecem uma de cada vez. */
+async function proximaRev(tx: Tx, userId: string): Promise<number> {
+  const [r] = await tx
+    .insert(t.perfis)
+    .values({ userId, prefs: PREFS_PADRAO, rev: 1 })
+    .onConflictDoUpdate({
+      target: t.perfis.userId,
+      set: { rev: sql`${t.perfis.rev} + 1` },
+    })
+    .returning({ rev: t.perfis.rev });
+  return r.rev;
 }
 
 /* ── Escrita ─────────────────────────────────────────────────────────────── */
@@ -195,25 +354,78 @@ async function upsert<
   }
 }
 
-export async function aplicarSync(userId: string, p: Sync) {
-  await db.transaction(async (tx) => {
+/** Grava um lote vindo do cliente. Devolve a revisão em que ele ficou. */
+export async function aplicarSync(userId: string, p: Sync): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rev = await proximaRev(tx, userId);
+
+    /** Marca os ids como excluídos (para os outros aparelhos) ou, ao recriar, tira a marca. */
+    const marcar = async (
+      colecao: Colecao,
+      ids: string[],
+      excluido: boolean,
+    ) => {
+      if (!ids.length) return;
+      for (let i = 0; i < ids.length; i += 500) {
+        const parte = ids.slice(i, i + 500);
+        if (excluido)
+          await tx
+            .insert(t.exclusoes)
+            .values(parte.map((id) => ({ userId, colecao, id, rev })))
+            .onConflictDoUpdate({
+              target: [t.exclusoes.userId, t.exclusoes.colecao, t.exclusoes.id],
+              set: { rev },
+            });
+        else
+          await tx
+            .delete(t.exclusoes)
+            .where(
+              and(
+                eq(t.exclusoes.userId, userId),
+                eq(t.exclusoes.colecao, colecao),
+                inArray(t.exclusoes.id, parte),
+              ),
+            );
+      }
+    };
+
     const del = async (
-      table:
+      colecao: Exclude<Colecao, "orcamentos">,
+      ids?: string[],
+    ) => {
+      if (!ids?.length) return;
+      const table = t[colecao];
+      await tx
+        .delete(table)
+        .where(and(eq(table.userId, userId), inArray(table.id, ids)));
+      await marcar(colecao, ids, true);
+    };
+    const gravar = async <
+      T extends
         | typeof t.lancamentos
         | typeof t.categorias
         | typeof t.contas
         | typeof t.regras
         | typeof t.importacoes,
-      ids?: string[],
+    >(
+      colecao: Exclude<Colecao, "orcamentos">,
+      table: T,
+      rows: T["$inferInsert"][],
     ) => {
-      if (ids?.length)
-        await tx
-          .delete(table)
-          .where(and(eq(table.userId, userId), inArray(table.id, ids)));
+      await upsert(
+        tx,
+        table,
+        rows.map((r) => ({ ...r, rev })),
+      );
+      await marcar(
+        colecao,
+        rows.map((r) => r.id),
+        false,
+      );
     };
 
-    await upsert(
-      tx,
+    await gravar(
+      "categorias",
       t.categorias,
       (p.categorias?.upsert ?? []).map((c) => ({
         userId,
@@ -222,49 +434,54 @@ export async function aplicarSync(userId: string, p: Sync) {
         ordem: c.ordem ?? 0,
       })),
     );
-    await del(t.categorias, p.categorias?.delete);
+    await del("categorias", p.categorias?.delete);
 
-    await upsert(
-      tx,
+    await gravar(
+      "contas",
       t.contas,
       (p.contas?.upsert ?? []).map((c) =>
         contaRow(userId, c as Conta & { ordem?: number }),
       ),
     );
-    await del(t.contas, p.contas?.delete);
+    await del("contas", p.contas?.delete);
 
-    await upsert(
-      tx,
+    await gravar(
+      "lancamentos",
       t.lancamentos,
       (p.lancamentos?.upsert ?? []).map((l) =>
         lancamentoRow(userId, l as Lancamento),
       ),
     );
-    await del(t.lancamentos, p.lancamentos?.delete);
+    await del("lancamentos", p.lancamentos?.delete);
 
-    await upsert(
-      tx,
+    await gravar(
+      "regras",
       t.regras,
       (p.regras?.upsert ?? []).map((r) => ({ userId, ...r })),
     );
-    await del(t.regras, p.regras?.delete);
+    await del("regras", p.regras?.delete);
 
-    await upsert(
-      tx,
+    await gravar(
+      "importacoes",
       t.importacoes,
       (p.importacoes?.upsert ?? []).map((i) => ({ userId, ...i })),
     );
-    await del(t.importacoes, p.importacoes?.delete);
+    await del("importacoes", p.importacoes?.delete);
 
     const orc = p.orcamentos;
     if (orc?.upsert?.length) {
       await tx
         .insert(t.orcamentos)
-        .values(orc.upsert.map((o) => ({ userId, ...o })))
+        .values(orc.upsert.map((o) => ({ userId, ...o, rev })))
         .onConflictDoUpdate({
           target: [t.orcamentos.userId, t.orcamentos.categoriaId],
-          set: { limite: sql.raw(`excluded."limite"`) },
+          set: { limite: sql.raw(`excluded."limite"`), rev },
         });
+      await marcar(
+        "orcamentos",
+        orc.upsert.map((o) => o.categoriaId),
+        false,
+      );
     }
     if (orc?.delete?.length)
       await tx
@@ -275,6 +492,7 @@ export async function aplicarSync(userId: string, p: Sync) {
             inArray(t.orcamentos.categoriaId, orc.delete),
           ),
         );
+    if (orc?.delete?.length) await marcar("orcamentos", orc.delete, true);
 
     const pf = p.perfil;
     if (pf) {
@@ -285,16 +503,16 @@ export async function aplicarSync(userId: string, p: Sync) {
           .where(eq(t.users.id, userId));
       const patch: Partial<typeof t.perfis.$inferInsert> = {
         updatedAt: new Date(),
+        perfilRev: rev,
       };
       if (pf.prefs) patch.prefs = pf.prefs;
       if (pf.grupo) patch.grupo = pf.grupo;
       if (pf.grupoRemovido) patch.grupo = null;
       if (pf.resumoIA) patch.resumoIA = pf.resumoIA;
-      await tx
-        .insert(t.perfis)
-        .values({ userId, prefs: pf.prefs ?? PREFS_PADRAO, ...patch })
-        .onConflictDoUpdate({ target: t.perfis.userId, set: patch });
+      // A linha já existe: proximaRev a criou.
+      await tx.update(t.perfis).set(patch).where(eq(t.perfis.userId, userId));
     }
+    return rev;
   });
 }
 
@@ -324,6 +542,8 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
           grupo: undefined,
         };
   await db.transaction(async (tx) => {
+    // Quem sincronizou antes desta revisão precisa recarregar tudo.
+    const rev = await proximaRev(tx, userId);
     for (const table of [
       t.lancamentos,
       t.regras,
@@ -331,42 +551,46 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
       t.orcamentos,
       t.contas,
       t.categorias,
+      t.exclusoes,
     ]) {
       await tx.delete(table).where(eq(table.userId, userId));
     }
     await tx
-      .insert(t.perfis)
-      .values({
-        userId,
-        prefs: PREFS_PADRAO,
+      .update(t.perfis)
+      .set({
         grupo: s.grupo ?? null,
         resumoIA: null,
+        resetRev: rev,
+        perfilRev: rev,
+        updatedAt: new Date(),
       })
-      .onConflictDoUpdate({
-        target: t.perfis.userId,
-        set: { grupo: s.grupo ?? null, resumoIA: null, updatedAt: new Date() },
-      });
+      .where(eq(t.perfis.userId, userId));
     await tx.insert(t.categorias).values(
       s.categorias.map((c, i) => ({
         userId,
         id: c.id,
         nome: c.nome,
         ordem: i,
+        rev,
       })),
     );
     await tx
       .insert(t.contas)
-      .values(s.contas.map((c, i) => contaRow(userId, c, i)));
+      .values(s.contas.map((c, i) => ({ ...contaRow(userId, c, i), rev })));
     if (s.lancamentos.length)
       await tx
         .insert(t.lancamentos)
-        .values(s.lancamentos.map((l) => lancamentoRow(userId, l)));
+        .values(
+          s.lancamentos.map((l) => ({ ...lancamentoRow(userId, l), rev })),
+        );
     if (s.regras.length)
-      await tx.insert(t.regras).values(s.regras.map((r) => ({ userId, ...r })));
+      await tx
+        .insert(t.regras)
+        .values(s.regras.map((r) => ({ userId, ...r, rev })));
     if (s.importacoes.length)
       await tx
         .insert(t.importacoes)
-        .values(s.importacoes.map((i) => ({ userId, ...i })));
+        .values(s.importacoes.map((i) => ({ userId, ...i, rev })));
     const orcs = Object.entries(s.orcamentos);
     if (orcs.length)
       await tx.insert(t.orcamentos).values(
@@ -374,6 +598,7 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
           userId,
           categoriaId,
           limite,
+          rev,
         })),
       );
   });

@@ -1,6 +1,6 @@
 # Caderneta
 
-Controle financeiro pessoal (pt-BR, R$), sem conexão com banco: você importa o extrato ou a fatura (PDF, OFX ou CSV), revisa as categorias sugeridas e confirma.
+Controle financeiro pessoal (pt-BR, R$). Hoje você importa o extrato ou a fatura (PDF, OFX ou CSV), revisa as categorias sugeridas e confirma; a conexão automática com bancos via Open Finance é a próxima etapa (a importação de arquivos continua como opção). Seus dados não viram anúncio: sem rastreadores de terceiros e com exportação e exclusão da conta a um clique.
 
 Next.js 16 (App Router) + React 19 + TypeScript, Tailwind CSS 4 com os tokens do tema "Acolhedor" (claro/escuro), ícones Lucide. Backend no próprio Next (route handlers) com Postgres + Drizzle e login por e-mail e senha.
 
@@ -33,20 +33,31 @@ Deploy na Vercel com Postgres gerenciado (Neon): veja **[docs/DEPLOY.md](docs/DE
 
 - **Autenticação**: e-mail e senha (hash scrypt), sessão em cookie httpOnly de 30 dias com renovação automática; no banco fica só o sha256 do token. Limite de tentativas de login por IP + e-mail (guardado no Postgres, vale para todas as instâncias) e comparação em tempo constante mesmo quando o e-mail não existe. `src/proxy.ts` só redireciona quem não tem cookie para `/entrar` — a validação real é feita em cada rota da API.
 - **Dados**: todas as tabelas são particionadas por usuário (chave `(user_id, id)`); nenhuma consulta roda sem o `user_id` da sessão.
-- **Sincronização**: o app continua otimista — altera o estado na tela e o store (`src/lib/store.tsx`) calcula a diferença (`src/lib/sync.ts`) e envia em lote para `POST /api/sync`, que valida com Zod e grava numa transação. Sem conexão, os lotes se acumulam e são reenviados com backoff; o indicador "Tudo salvo / Salvando… / Sem conexão" fica na barra lateral.
+- **Sincronização nos dois sentidos**: o app continua otimista — altera o estado na tela e o store (`src/lib/store.tsx`) calcula a diferença (`src/lib/sync.ts`) e envia em lote para `POST /api/sync`, que valida com Zod e grava numa transação. Sem conexão, os lotes se acumulam e são reenviados com backoff; o indicador "Tudo salvo / Salvando… / Sem conexão" fica na barra lateral.
+  - Cada transação que grava dados de um usuário pega o próximo número de `perfis.rev` (a linha fica travada até o commit, então as gravações de um usuário são serializadas) e marca as linhas com essa revisão. Exclusões viram registros em `exclusoes`.
+  - O cliente guarda a última revisão que tem e chama `GET /api/sync?desde=N` depois de cada envio, ao voltar para a aba, ao reconectar e a cada 30 s com a aba à vista. O que chega é mesclado por `aplicarRemoto`; o que tem alteração local pendente fica como está (a versão local sobe em seguida e vence: última gravação ganha, por linha).
+  - Quem grava no servidor por conta própria (importação automática, agentes) deve usar a mesma revisão: chame `proximaRev` dentro da transação (`src/server/dados.ts`).
+  - Carregar os dados de exemplo substitui tudo e marca `reset_rev`: os outros aparelhos recebem `reset` e recarregam.
 - **Arquivos importados**: continuam sendo lidos no navegador. O servidor recebe só os lançamentos já revisados — o arquivo nunca sai do aparelho.
 - **CSRF**: rotas que alteram dados exigem mesma origem (`Origin`/`Sec-Fetch-Site`) e o cookie é `SameSite=Lax`.
 - **Cabeçalhos**: CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy` em todas as respostas (`next.config.ts`).
 - **Conta**: em Configurações › Conta é possível exportar tudo em JSON e excluir a conta (pede a senha; os dados são apagados em cascata).
+- **E-mail**: confirmação de e-mail e redefinição de senha por links de uso único (no banco só o sha256; verificação vale 7 dias, redefinição 1 hora). Redefinir a senha encerra todas as sessões. Envio pela Resend (`src/server/email.ts`); sem `RESEND_API_KEY`, em desenvolvimento o link sai no terminal. Os links usam `APP_URL`, nunca o cabeçalho `Host`.
+- **LGPD**: `/privacidade` e `/termos`, aceite obrigatório no cadastro e registro de cada aceite em `consentimentos` (documento + versão). Ao mudar a versão em `src/lib/documentos.ts`, o app pede o aceite de novo.
+- **Planos**: `src/lib/planos.ts` define Grátis, Pro e Premium e seus limites; `src/server/planos.ts` lê o plano (`assinaturas`, sem linha = Grátis) e consome cotas de forma atômica (`uso`). Hoje só o resumo por IA usa cota; bancos, agentes e mensagens já têm limite definido para as próximas fases. Ainda não há cobrança.
 
-| Rota                                                  | O quê                                                           |
-| ----------------------------------------------------- | --------------------------------------------------------------- |
-| `POST /api/auth/cadastro` · `entrar` · `sair`         | Conta e sessão                                                  |
-| `GET /api/estado`                                     | Todos os dados do usuário                                       |
-| `POST /api/sync`                                      | Lote de alterações (upserts e exclusões por coleção)            |
-| `GET /api/conta/exportar` · `POST /api/conta/excluir` | Exportar os dados (JSON) e excluir a conta                      |
-| `POST /api/exemplo`                                   | Substitui os dados pelos de exemplo                             |
-| `POST /api/resumo`                                    | Resumo do mês com Claude (só agregados; 20 por usuário por dia) |
+| Rota                                                  | O quê                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| `POST /api/auth/cadastro` · `entrar` · `sair`         | Conta e sessão                                                |
+| `GET /api/estado`                                     | Todos os dados do usuário e a revisão atual                   |
+| `POST /api/sync`                                      | Lote de alterações (upserts e exclusões por coleção)          |
+| `GET /api/sync?desde=N`                               | O que mudou no servidor depois da revisão N                   |
+| `POST /api/auth/verificar-email` · `…/reenviar`       | Confirma o e-mail pelo token; reenvia o link                  |
+| `POST /api/auth/esqueci` · `redefinir`                | Pede o link de redefinição; troca a senha pelo token          |
+| `POST /api/consentimentos`                            | Aceite da versão atual dos Termos/Política                    |
+| `GET /api/conta/exportar` · `POST /api/conta/excluir` | Exportar os dados (JSON) e excluir a conta                    |
+| `POST /api/exemplo`                                   | Substitui os dados pelos de exemplo                           |
+| `POST /api/resumo`                                    | Resumo do mês com Claude (só agregados; cota diária do plano) |
 
 ## Como está organizado
 
@@ -69,7 +80,6 @@ Deploy na Vercel com Postgres gerenciado (Neon): veja **[docs/DEPLOY.md](docs/DE
 
 ## O que ainda é provisório
 
-- **Recuperação de senha e verificação de e-mail**: ainda não existem (precisam de um provedor de e-mail).
 - **Carga inicial**: `GET /api/estado` traz todos os lançamentos do usuário; para históricos grandes, paginar por período.
 - **PDF**: leitura por texto com heurística genérica (`dd/mm descrição valor`); layouts específicos por banco e o fallback com LLM ainda não existem. OFX e CSV são os formatos confiáveis.
 - **Categorização automática**: tabela de palavras-chave, não um modelo treinado.

@@ -121,14 +121,37 @@ export const syncSchema = z.object({
     .optional(),
 });
 
+const novaSenha = z
+  .string()
+  .min(8, "A senha precisa ter pelo menos 8 caracteres")
+  .max(200);
+
 export const cadastroSchema = z.object({
   nome: z.string().trim().min(1, "Informe seu nome").max(80),
   email: z.string().trim().toLowerCase().email("E-mail inválido").max(200),
-  senha: z
-    .string()
-    .min(8, "A senha precisa ter pelo menos 8 caracteres")
-    .max(200),
+  senha: novaSenha,
   exemplo: z.boolean().optional(),
+  aceite: z.literal(true, {
+    error: "Aceite os Termos de Uso e a Política de Privacidade",
+  }),
+});
+
+export const tokenSchema = z.object({ token: z.string().min(1).max(100) });
+
+export const esqueciSchema = z.object({
+  email: z.string().trim().toLowerCase().email("E-mail inválido").max(200),
+});
+
+export const redefinirSchema = z.object({
+  token: z.string().min(1).max(100),
+  senha: novaSenha,
+});
+
+export const aceiteSchema = z.object({
+  documentos: z
+    .array(z.enum(["termos", "privacidade"]))
+    .min(1)
+    .max(2),
 });
 
 export const entrarSchema = z.object({

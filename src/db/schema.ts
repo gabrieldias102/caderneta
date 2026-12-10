@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   index,
@@ -22,11 +23,19 @@ import type { Prefs } from "@/lib/types";
 const dinheiro = (name: string) =>
   numeric(name, { precision: 14, scale: 2, mode: "number" });
 
+/**
+ * Revisão da sincronização: cada transação que grava dados de um usuário pega o
+ * próximo número do contador `perfis.rev` (que também serve de trava por
+ * usuário) e marca as linhas com ele. O cliente pede "o que mudou desde N".
+ */
+const rev = () => bigint("rev", { mode: "number" }).notNull().default(0);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
   nome: text("nome").notNull(),
   passwordHash: text("password_hash").notNull(),
+  emailVerificadoEm: timestamp("email_verificado_em", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -57,6 +66,12 @@ export const perfis = pgTable("perfis", {
   /** Grupo compartilhado (ainda local ao usuário — ver README). */
   grupo: jsonb("grupo").$type<unknown>(),
   resumoIA: jsonb("resumo_ia").$type<{ mes: string; texto: string }>(),
+  /** Contador de revisões do usuário (ver `rev`). */
+  rev: bigint("rev", { mode: "number" }).notNull().default(0),
+  /** Revisão da última mudança em nome, prefs, grupo ou resumo. */
+  perfilRev: bigint("perfil_rev", { mode: "number" }).notNull().default(0),
+  /** Revisão em que os dados foram substituídos por inteiro: quem está antes recarrega tudo. */
+  resetRev: bigint("reset_rev", { mode: "number" }).notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -67,6 +82,7 @@ const owned = {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   id: text("id").notNull(),
+  rev: rev(),
 };
 
 export const categorias = pgTable(
@@ -126,6 +142,7 @@ export const lancamentos = pgTable(
     primaryKey({ columns: [t.userId, t.id] }),
     index("lancamentos_user_data_idx").on(t.userId, t.data),
     index("lancamentos_user_conta_idx").on(t.userId, t.contaId),
+    index("lancamentos_user_rev_idx").on(t.userId, t.rev),
   ],
 );
 
@@ -149,6 +166,7 @@ export const orcamentos = pgTable(
     userId: owned.userId,
     categoriaId: text("categoria_id").notNull(),
     limite: dinheiro("limite").notNull(),
+    rev: rev(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.categoriaId] })],
 );
@@ -178,4 +196,96 @@ export const tentativas = pgTable(
     ate: timestamp("ate", { withTimezone: true }).notNull(),
   },
   (t) => [index("tentativas_ate_idx").on(t.ate)],
+);
+
+/** Exclusões já sincronizadas, para os outros aparelhos saberem o que apagar. */
+export const exclusoes = pgTable(
+  "exclusoes",
+  {
+    userId: owned.userId,
+    colecao: text("colecao", {
+      enum: [
+        "lancamentos",
+        "categorias",
+        "contas",
+        "regras",
+        "importacoes",
+        "orcamentos",
+      ],
+    }).notNull(),
+    id: text("id").notNull(),
+    rev: rev(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.colecao, t.id] }),
+    index("exclusoes_user_rev_idx").on(t.userId, t.rev),
+  ],
+);
+
+/** Links enviados por e-mail (verificação e redefinição de senha). Guarda só o sha256. */
+export const tokensEmail = pgTable(
+  "tokens_email",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tipo: text("tipo", { enum: ["verificar", "redefinir"] }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usadoEm: timestamp("usado_em", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("tokens_email_user_idx").on(t.userId)],
+);
+
+/** Registro de aceites (LGPD): um por documento e versão. */
+export const consentimentos = pgTable(
+  "consentimentos",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    documento: text("documento", { enum: ["termos", "privacidade"] }).notNull(),
+    versao: text("versao").notNull(),
+    aceitoEm: timestamp("aceito_em", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.documento, t.versao] })],
+);
+
+/** Plano do usuário. Sem linha = Grátis. */
+export const assinaturas = pgTable("assinaturas", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  plano: text("plano", { enum: ["gratis", "pro", "premium"] })
+    .notNull()
+    .default("gratis"),
+  status: text("status", { enum: ["ativa", "teste", "cancelada", "atrasada"] })
+    .notNull()
+    .default("ativa"),
+  /** Fim do período pago ou do teste; null = sem prazo. */
+  validoAte: timestamp("valido_ate", { withTimezone: true }),
+  provedor: text("provedor"),
+  provedorId: text("provedor_id"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** Uso dos recursos limitados por plano, por período ("2026-12" ou "2026-12-10"). */
+export const uso = pgTable(
+  "uso",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    recurso: text("recurso").notNull(),
+    periodo: text("periodo").notNull(),
+    n: integer("n").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.recurso, t.periodo] })],
 );

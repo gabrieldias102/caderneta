@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { permitirTentativa } from "@/server/auth";
 import { autenticado } from "@/server/http";
+import { consumir } from "@/server/planos";
 
 /**
  * Resumo do mês por IA. Recebe apenas agregados (totais por categoria),
@@ -49,13 +49,6 @@ function isAgregados(b: unknown): b is Agregados {
 }
 
 export const POST = autenticado(async (req, user) => {
-  // Cada resumo custa uma chamada à API: 20 por usuário por dia.
-  if (!(await permitirTentativa(`resumo:${user.id}`, 20, 24 * 3600_000))) {
-    return NextResponse.json(
-      { erro: "Limite diário de resumos atingido — tente amanhã" },
-      { status: 429 },
-    );
-  }
   const body = await req.json().catch(() => null);
   if (!isAgregados(body))
     return NextResponse.json({ erro: "Dados inválidos" }, { status: 400 });
@@ -64,6 +57,17 @@ export const POST = autenticado(async (req, user) => {
     return NextResponse.json(
       { erro: "ANTHROPIC_API_KEY não configurada" },
       { status: 503 },
+    );
+  }
+
+  // Cada resumo custa uma chamada à API: o limite diário depende do plano.
+  const cota = await consumir(user.id, "resumosDia");
+  if (!cota.ok) {
+    return NextResponse.json(
+      {
+        erro: `Limite de ${cota.limite} resumos por dia do plano ${cota.plano.nome} atingido — tente amanhã`,
+      },
+      { status: 429 },
     );
   }
 

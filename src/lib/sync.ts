@@ -1,4 +1,5 @@
 import type {
+  Alteracoes,
   Categoria,
   Conta,
   DataState,
@@ -136,3 +137,116 @@ export function mergePayload(a: SyncPayload, b: SyncPayload): SyncPayload {
   if (b.perfil) out.perfil = { ...a.perfil, ...b.perfil };
   return out;
 }
+
+/* ── Alterações vindas do servidor ───────────────────────────────────────── */
+
+/** Ids com alteração local ainda não confirmada pelo servidor, por coleção. */
+function idsLocais(p: SyncPayload | null | undefined, key: keyof SyncPayload) {
+  const ops = p?.[key] as
+    Ops<{ id?: string; categoriaId?: string }> | undefined;
+  const out = new Set<string>(ops?.delete ?? []);
+  for (const v of ops?.upsert ?? []) out.add(v.id ?? v.categoriaId!);
+  return out;
+}
+
+/** Mesmo objeto de entrada → mesmo objeto de saída (estado e base precisam compartilhar referências). */
+const cacheSemOrdem = new WeakMap<object, object>();
+function semOrdem<T extends { ordem?: number }>(v: T): Omit<T, "ordem"> {
+  let x = cacheSemOrdem.get(v);
+  if (!x) {
+    const { ordem: _o, ...resto } = v;
+    cacheSemOrdem.set(v, (x = resto));
+  }
+  return x as Omit<T, "ordem">;
+}
+
+/**
+ * Aplica num estado o que mudou no servidor. O que tem alteração local
+ * pendente (`locais`) fica como está: a versão local vai subir em seguida e
+ * vence. Os objetos que entram são os mesmos de `a` (não cópias): aplicado ao
+ * estado e à base da sincronização, não gera diferença a reenviar.
+ */
+export function aplicarRemoto(
+  s: DataState,
+  a: Alteracoes,
+  locais: SyncPayload | null,
+): DataState {
+  const out: DataState = { ...s };
+
+  const lista = <T extends { id: string }>(
+    key: "lancamentos" | "categorias" | "contas" | "regras" | "importacoes",
+    atual: T[],
+    vindos: (T & { ordem?: number })[] | undefined,
+    ordenar: "ordem" | ((x: T, y: T) => number),
+  ): T[] => {
+    const excl = a.exclusoes?.[key] ?? [];
+    if (!vindos?.length && !excl.length) return atual;
+    const pular = idsLocais(locais, key);
+    const fora = new Set(excl.filter((id) => !pular.has(id)));
+    let r = fora.size ? atual.filter((x) => !fora.has(x.id)) : atual.slice();
+    const novos: (T & { ordem?: number })[] = [];
+    for (const v of vindos ?? []) {
+      if (pular.has(v.id)) continue;
+      const i = r.findIndex((x) => x.id === v.id);
+      if (ordenar === "ordem") {
+        if (i >= 0) r.splice(i, 1);
+        novos.push(v);
+      } else if (i >= 0) r[i] = v;
+      else r.push(v);
+    }
+    if (ordenar === "ordem") {
+      // Volta cada um para a posição que tem no servidor.
+      for (const v of novos.sort((x, y) => (x.ordem ?? 0) - (y.ordem ?? 0)))
+        r.splice(Math.min(v.ordem ?? r.length, r.length), 0, semOrdem(v) as T);
+    } else r = r.sort(ordenar);
+    return r;
+  };
+
+  const porDataDesc = (x: { data: string }, y: { data: string }) =>
+    x.data < y.data ? 1 : x.data > y.data ? -1 : 0;
+
+  out.lancamentos = lista(
+    "lancamentos",
+    s.lancamentos,
+    a.lancamentos,
+    porDataDesc,
+  );
+  out.importacoes = lista(
+    "importacoes",
+    s.importacoes,
+    a.importacoes,
+    porDataDesc,
+  );
+  out.regras = lista("regras", s.regras, a.regras, () => 0);
+  out.categorias = lista("categorias", s.categorias, a.categorias, "ordem");
+  out.contas = lista("contas", s.contas, a.contas, "ordem");
+
+  const excOrc = a.exclusoes?.orcamentos ?? [];
+  if (a.orcamentos?.length || excOrc.length) {
+    const pular = idsLocais(locais, "orcamentos");
+    const o = { ...s.orcamentos };
+    for (const id of excOrc) if (!pular.has(id)) delete o[id];
+    for (const v of a.orcamentos ?? [])
+      if (!pular.has(v.categoriaId)) o[v.categoriaId] = v.limite;
+    out.orcamentos = o;
+  }
+
+  if (a.perfil) {
+    const lp = locais?.perfil ?? {};
+    if (!("nome" in lp)) out.nome = a.perfil.nome;
+    if (!("prefs" in lp)) out.prefs = a.perfil.prefs;
+    if (!("grupo" in lp) && !lp.grupoRemovido) {
+      if (a.perfil.grupo) out.grupo = a.perfil.grupo;
+      else delete out.grupo;
+    }
+    if (!("resumoIA" in lp)) {
+      if (a.perfil.resumoIA) out.resumoIA = a.perfil.resumoIA;
+      else delete out.resumoIA;
+    }
+  }
+  return out;
+}
+
+/** true se a resposta traz alguma mudança de dados. */
+export const temAlteracoes = (a: Alteracoes) =>
+  Object.keys(a).some((k) => k !== "rev" && k !== "reset");

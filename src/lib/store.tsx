@@ -13,8 +13,21 @@ import {
 import { chave } from "./import/normalize";
 import { catNome, contaNome } from "./derive";
 import { fmtD, setValoresOcultos, toISO } from "./format";
-import { diffState, mergePayload, type SyncPayload } from "./sync";
-import type { Conta, DataState, ItemRevisao, Lancamento, Prefs } from "./types";
+import {
+  aplicarRemoto,
+  diffState,
+  mergePayload,
+  temAlteracoes,
+  type SyncPayload,
+} from "./sync";
+import type {
+  Alteracoes,
+  Conta,
+  DataState,
+  ItemRevisao,
+  Lancamento,
+  Prefs,
+} from "./types";
 
 export type SyncStatus = "salvo" | "salvando" | "offline";
 
@@ -121,6 +134,9 @@ function useStore() {
   const enviando = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tentativa = useRef(0);
+  /** Revisão do servidor que este aparelho já tem. */
+  const rev = useRef(0);
+  const puxando = useRef(false);
 
   const sairParaLogin = useCallback(async () => {
     await fetch("/api/auth/sair", { method: "POST" }).catch(() => {});
@@ -133,7 +149,8 @@ function useStore() {
       const res = await fetch("/api/estado", { cache: "no-store" });
       if (res.status === 401) return sairParaLogin();
       if (!res.ok) throw new Error(String(res.status));
-      const s: DataState = await res.json();
+      const { rev: r, ...s }: DataState & { rev: number } = await res.json();
+      rev.current = r ?? 0;
       base.current = s;
       pendente.current = null;
       setData(s);
@@ -146,6 +163,47 @@ function useStore() {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  const puxarRef = useRef<() => void>(undefined);
+
+  /** Traz o que mudou no servidor (outros aparelhos) e mescla no estado local. */
+  const puxar = useCallback(async () => {
+    // Com um lote no ar, a resposta poderia trazer a versão anterior dele.
+    if (puxando.current || enviando.current || !base.current) return;
+    puxando.current = true;
+    try {
+      const res = await fetch(`/api/sync?desde=${rev.current}`, {
+        cache: "no-store",
+      });
+      if (res.status === 401) return sairParaLogin();
+      if (!res.ok) return;
+      const alt: Alteracoes = await res.json();
+      if (alt.reset) return carregar();
+      if (enviando.current) return; // começou um envio enquanto esperava: tenta na próxima
+      if (temAlteracoes(alt)) {
+        // A base é lida uma vez só: o React pode chamar o updater duas vezes
+        // (modo estrito) e a segunda chamada não pode ver a base já alterada.
+        let b0: DataState | null = null;
+        const pend = pendente.current;
+        setData((prev) => {
+          b0 ??= base.current;
+          if (!prev || !b0) return prev;
+          // Pendente na fila + o que mudou na tela e ainda não virou lote.
+          const local = diffState(b0, prev);
+          const locais =
+            pend && local ? mergePayload(pend, local) : (pend ?? local);
+          base.current = aplicarRemoto(b0, alt, locais);
+          return aplicarRemoto(prev, alt, locais);
+        });
+      }
+      rev.current = Math.max(rev.current, alt.rev);
+    } catch {
+      /* sem conexão: tenta de novo mais tarde */
+    } finally {
+      puxando.current = false;
+    }
+  }, [carregar, sairParaLogin]);
+  puxarRef.current = puxar;
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
@@ -174,6 +232,8 @@ function useStore() {
       if (!res.ok) throw new Error(String(res.status));
       tentativa.current = 0;
       setSync(pendente.current ? "salvando" : "salvo");
+      // Busca o que outros aparelhos gravaram (e confirma a revisão deste lote).
+      setTimeout(() => puxarRef.current?.(), 0);
     } catch {
       pendente.current = pendente.current
         ? mergePayload(lote, pendente.current)
@@ -224,14 +284,25 @@ function useStore() {
     const onOnline = () => {
       tentativa.current = 0;
       flush();
+      puxar();
     };
+    const onVisivel = () => {
+      if (document.visibilityState === "visible") puxar();
+    };
+    // Com a aba à vista, confere de tempos em tempos se algo mudou em outro aparelho.
+    const intervalo = setInterval(() => {
+      if (document.visibilityState === "visible") puxar();
+    }, 30_000);
     window.addEventListener("pagehide", onHide);
     window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisivel);
     return () => {
+      clearInterval(intervalo);
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisivel);
     };
-  }, [flush]);
+  }, [flush, puxar]);
 
   // Tema
   useEffect(() => {
@@ -435,12 +506,15 @@ function useStore() {
     carga,
     recarregar: carregar,
     sync,
+    /** Busca agora o que mudou no servidor. */
+    atualizar: puxar,
     /** Substitui tudo pelos dados de exemplo (no servidor). */
     resetDemo: async () => {
       await flush();
       const res = await fetch("/api/exemplo", { method: "POST" });
       if (!res.ok) throw new Error(String(res.status));
-      const s: DataState = await res.json();
+      const { rev: r, ...s }: DataState & { rev: number } = await res.json();
+      rev.current = r;
       base.current = s;
       pendente.current = null;
       setData(s);

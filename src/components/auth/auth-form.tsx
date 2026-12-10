@@ -15,6 +15,7 @@ export function AuthForm({ modo }: { modo: Modo }) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [exemplo, setExemplo] = useState(true);
+  const [aceite, setAceite] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -27,7 +28,7 @@ export function AuthForm({ modo }: { modo: Modo }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          cadastro ? { nome, email, senha, exemplo } : { email, senha },
+          cadastro ? { nome, email, senha, exemplo, aceite } : { email, senha },
         ),
       });
       if (!res.ok) {
@@ -47,7 +48,9 @@ export function AuthForm({ modo }: { modo: Modo }) {
   };
 
   const incompleto =
-    !email || !senha || (cadastro && (!nome.trim() || senha.length < 8));
+    !email ||
+    !senha ||
+    (cadastro && (!nome.trim() || senha.length < 8 || !aceite));
 
   return (
     <Card>
@@ -105,6 +108,29 @@ export function AuthForm({ modo }: { modo: Modo }) {
           >
             Começar com dados de exemplo para explorar
           </Checkbox>
+        )}
+        {cadastro && (
+          <Checkbox
+            className="min-h-0 items-start [&>input]:mt-1"
+            checked={aceite}
+            onChange={() => setAceite(!aceite)}
+          >
+            <span>
+              Li e aceito os{" "}
+              <Link href="/termos" target="_blank">
+                Termos de Uso
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacidade" target="_blank">
+                Política de Privacidade
+              </Link>
+            </span>
+          </Checkbox>
+        )}
+        {!cadastro && (
+          <Link href="/esqueci-senha" className="-mt-1 text-sm">
+            Esqueci minha senha
+          </Link>
         )}
         {erro && <FormError>{erro}</FormError>}
         <Button
