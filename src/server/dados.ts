@@ -16,6 +16,7 @@ import type {
   DataState,
   Grupo,
   Lancamento,
+  Meta,
   Prefs,
 } from "@/lib/types";
 import { PLANOS } from "@/lib/planos";
@@ -180,6 +181,28 @@ const regraDe = (r: typeof t.regras.$inferSelect) => ({
   categoriaId: r.categoriaId,
   origem: r.origem,
 });
+const metaDe = (m: typeof t.metas.$inferSelect): Meta => ({
+  id: m.id,
+  nome: m.nome,
+  alvo: m.alvo,
+  ...(m.prazo ? { prazo: m.prazo } : {}),
+  ...(m.vinculoTipo && m.vinculoId
+    ? { vinculo: { tipo: m.vinculoTipo, id: m.vinculoId } }
+    : {}),
+  aportes: m.aportes ?? [],
+  criadaEm: m.criadaEm,
+});
+const metaRow = (userId: string, m: Meta) => ({
+  userId,
+  id: m.id,
+  nome: m.nome,
+  alvo: m.alvo,
+  prazo: m.prazo ?? null,
+  vinculoTipo: m.vinculo?.tipo ?? null,
+  vinculoId: m.vinculo?.id ?? null,
+  aportes: m.aportes,
+  criadaEm: m.criadaEm,
+});
 const importacaoDe = (i: typeof t.importacoes.$inferSelect) => ({
   id: i.id,
   arquivo: i.arquivo,
@@ -265,6 +288,7 @@ export async function carregarEstado(
       regras,
       orcs,
       imps,
+      mts,
       conta,
       cons,
       invs,
@@ -297,6 +321,11 @@ export async function carregarEstado(
         .from(t.importacoes)
         .where(eq(t.importacoes.userId, u))
         .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
+      tx
+        .select()
+        .from(t.metas)
+        .where(eq(t.metas.userId, u))
+        .orderBy(asc(t.metas.criadaEm)),
       infoConta(tx, u),
       tx
         .select()
@@ -334,6 +363,7 @@ export async function carregarEstado(
         orcs.map((o) => [o.categoriaId, o.limite]),
       ),
       importacoes: imps.map(importacaoDe),
+      metas: mts.map(metaDe),
       conexoes: cons.map(conexaoDe),
       investimentos: invs.map(investimentoDe),
       agentes: ags.map(agenteDe),
@@ -372,6 +402,7 @@ export async function alteracoesDesde(
         | typeof t.regras
         | typeof t.importacoes
         | typeof t.orcamentos
+        | typeof t.metas
         | typeof t.conexoes
         | typeof t.investimentos
         | typeof t.agentes
@@ -386,6 +417,7 @@ export async function alteracoesDesde(
       regras,
       imps,
       orcs,
+      mts,
       cons,
       invs,
       ags,
@@ -398,6 +430,7 @@ export async function alteracoesDesde(
       tx.select().from(t.regras).where(novo(t.regras)),
       tx.select().from(t.importacoes).where(novo(t.importacoes)),
       tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
+      tx.select().from(t.metas).where(novo(t.metas)),
       tx.select().from(t.conexoes).where(novo(t.conexoes)),
       tx.select().from(t.investimentos).where(novo(t.investimentos)),
       tx.select().from(t.agentes).where(novo(t.agentes)),
@@ -421,6 +454,7 @@ export async function alteracoesDesde(
         categoriaId: o.categoriaId,
         limite: o.limite,
       }));
+    if (mts.length) out.metas = mts.map(metaDe);
     if (cons.length) out.conexoes = cons.map(conexaoDe);
     if (invs.length) out.investimentos = invs.map(investimentoDe);
     if (ags.length) out.agentes = ags.map(agenteDe);
@@ -465,7 +499,8 @@ async function upsert<
     | typeof t.categorias
     | typeof t.contas
     | typeof t.regras
-    | typeof t.importacoes,
+    | typeof t.importacoes
+    | typeof t.metas,
 >(tx: Tx, table: T, rows: T["$inferInsert"][]) {
   if (!rows.length) return;
   const colunas = table as unknown as Record<string, PgColumn>;
@@ -536,7 +571,8 @@ export async function aplicarSync(userId: string, p: Sync): Promise<number> {
         | typeof t.categorias
         | typeof t.contas
         | typeof t.regras
-        | typeof t.importacoes,
+        | typeof t.importacoes
+        | typeof t.metas,
     >(
       colecao: Exclude<Colecao, "orcamentos">,
       table: T,
@@ -597,6 +633,13 @@ export async function aplicarSync(userId: string, p: Sync): Promise<number> {
       (p.importacoes?.upsert ?? []).map((i) => ({ userId, ...i })),
     );
     await del("importacoes", p.importacoes?.delete);
+
+    await gravar(
+      "metas",
+      t.metas,
+      (p.metas?.upsert ?? []).map((m) => metaRow(userId, m as Meta)),
+    );
+    await del("metas", p.metas?.delete);
 
     const orc = p.orcamentos;
     if (orc?.upsert?.length) {
@@ -669,6 +712,7 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
           regras: [],
           importacoes: [],
           orcamentos: {},
+          metas: [],
           grupo: undefined,
         };
   await db.transaction(async (tx) => {
@@ -679,6 +723,7 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
       t.regras,
       t.importacoes,
       t.orcamentos,
+      t.metas,
       t.contas,
       t.categorias,
       t.exclusoes,
@@ -721,6 +766,10 @@ export async function popularConta(userId: string, modo: "vazio" | "exemplo") {
       await tx
         .insert(t.importacoes)
         .values(s.importacoes.map((i) => ({ userId, ...i, rev })));
+    if (s.metas.length)
+      await tx
+        .insert(t.metas)
+        .values(s.metas.map((m) => ({ ...metaRow(userId, m), rev })));
     const orcs = Object.entries(s.orcamentos);
     if (orcs.length)
       await tx.insert(t.orcamentos).values(

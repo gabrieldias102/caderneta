@@ -152,3 +152,30 @@ describe("aplicarRemoto", () => {
     expect(r.categorias).toHaveLength(base.categorias.length);
   });
 });
+
+describe("metas no sync", () => {
+  it("manda só a meta alterada e aplica a que vem do servidor", () => {
+    const a = seedState();
+    const [reserva, chile] = a.metas;
+    const comAporte = {
+      ...chile,
+      aportes: [...chile.aportes, { id: "x", data: "2026-09-20", valor: 100 }],
+    };
+    const b = { ...a, metas: [reserva, comAporte] };
+    expect(diffState(a, b)).toEqual({ metas: { upsert: [comAporte] } });
+
+    const nova = { ...chile, id: "meta-nova", criadaEm: "2026-09-21" };
+    const r = aplicarRemoto(a, { rev: 2, metas: [nova] }, null);
+    expect(r.metas.map((m) => m.id)).toEqual([
+      "meta-reserva",
+      "meta-chile",
+      "meta-nova",
+    ]);
+    const sem = aplicarRemoto(
+      a,
+      { rev: 3, exclusoes: { metas: ["meta-chile"] } },
+      null,
+    );
+    expect(sem.metas.map((m) => m.id)).toEqual(["meta-reserva"]);
+  });
+});

@@ -6,6 +6,7 @@
 import { kindOf, parcelasAtivas, totais } from "../derive";
 import { addMonths, monthOf } from "../format";
 import { chave } from "../import/normalize";
+import { planoDoMes, progressoMeta, vinculoNome } from "../metas";
 import type { DataState, Lancamento } from "../types";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -243,6 +244,51 @@ export function evolucaoMensal(s: DataState, meses: number, hoje: string) {
         };
       },
     ),
+  };
+}
+
+const STATUS_TEXTO = {
+  concluida: "concluída",
+  vencida: "prazo passou sem chegar no alvo",
+  no_ritmo: "no ritmo para chegar no prazo",
+  atrasada: "abaixo do ritmo necessário para o prazo",
+  em_andamento: "em andamento (sem ritmo para comparar)",
+  sem_prazo: "sem prazo",
+} as const;
+
+/** Metas de economia (progresso, quanto guardar por mês) e o plano do mês. */
+export function metasEPlano(s: DataState, hoje: string) {
+  const plano = planoDoMes(s, hoje);
+  return {
+    metas: s.metas.map((m) => {
+      const p = progressoMeta(s, m, hoje);
+      return {
+        nome: m.nome,
+        alvo: r2(m.alvo),
+        guardado: p.guardado,
+        falta: p.falta,
+        percentual: Math.floor(p.pct),
+        prazo: m.prazo,
+        situacao: STATUS_TEXTO[p.status],
+        origemDoValor: vinculoNome(s, m)
+          ? `saldo de ${vinculoNome(s, m)}`
+          : "aportes registrados à mão",
+        ...(p.porMes != null ? { guardarPorMes: p.porMes } : {}),
+        ...(p.ritmo != null ? { mediaRecentePorMes: p.ritmo } : {}),
+        ...(p.noMes != null ? { guardadoNoMes: p.noMes } : {}),
+        ...(p.previsao ? { chegaNoAlvoEm: p.previsao } : {}),
+      };
+    }),
+    planoDoMes: plano && {
+      mesesUsadosNaMedia: plano.mesesBase,
+      rendaMedia: plano.renda,
+      cobrancasFixas: plano.totalFixos,
+      principaisFixas: plano.fixos.slice(0, 8),
+      parcelasDoMes: plano.totalParcelas,
+      diaADiaMedio: plano.variaveis,
+      metasPorMes: plano.totalMetas,
+      sobraPrevista: plano.sobra,
+    },
   };
 }
 

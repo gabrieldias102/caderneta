@@ -7,6 +7,7 @@
 import { catNome, diasAte, kindOf, totais } from "../derive";
 import { addDays, addMonths, brl, fmtD, monLabel, monthOf } from "../format";
 import { chave as normalizar } from "../import/normalize";
+import { progressoMeta } from "../metas";
 import type { DataState, ISODate, Lancamento } from "../types";
 import type { TipoAgenteId } from "./catalogo";
 
@@ -288,6 +289,47 @@ export function textoSemana(n: NumerosSemana): string {
   return `Você gastou ${brl(n.despesas)} entre ${fmtD(n.de)} e ${fmtD(n.ate)}${comp}.${cat}${rec}`;
 }
 
+/* ── Metas ───────────────────────────────────────────────────────────────── */
+
+export function metas(
+  s: DataState,
+  hoje: ISODate,
+  { dia }: Record<string, number>,
+): AvisoCandidato[] {
+  const ym = monthOf(hoje);
+  const out: AvisoCandidato[] = [];
+  for (const m of s.metas) {
+    const p = progressoMeta(s, m, hoje);
+    if (p.status === "concluida")
+      out.push({
+        chave: `meta:${m.id}:concluida`,
+        titulo: `Meta concluída: ${m.nome}`,
+        texto: `Você juntou ${brl(p.guardado)} e chegou no alvo de ${brl(m.alvo)}. Parabéns!`,
+        href: "/metas",
+      });
+    else if (p.status === "vencida")
+      out.push({
+        chave: `meta:${m.id}:vencida:${m.prazo}`,
+        titulo: `O prazo da meta ${m.nome} passou`,
+        texto: `Faltaram ${brl(p.falta)} para o alvo de ${brl(m.alvo)}. Escolha um novo prazo para recalcular quanto guardar por mês.`,
+        href: "/metas",
+      });
+    else if (
+      Number(hoje.slice(8, 10)) >= dia &&
+      p.porMes &&
+      p.noMes != null &&
+      p.noMes < p.porMes * 0.95
+    )
+      out.push({
+        chave: `meta:${ym}:${m.id}:lembrete`,
+        titulo: `Faltam ${brl(p.porMes - p.noMes)} para a meta ${m.nome} este mês`,
+        texto: `Para chegar em ${brl(m.alvo)} até ${monLabel(monthOf(m.prazo!), true)}, o plano é guardar ${brl(p.porMes)} por mês. Este mês entraram ${brl(p.noMes)}.`,
+        href: "/metas",
+      });
+  }
+  return out;
+}
+
 /* ── Despacho ────────────────────────────────────────────────────────────── */
 
 /** Avisos de um agente síncrono. O resumo semanal é tratado à parte (usa IA). */
@@ -308,5 +350,7 @@ export function avaliar(
       return assinaturas(s, hoje);
     case "saldo_baixo":
       return saldoBaixo(s, hoje, params);
+    case "metas":
+      return metas(s, hoje, params);
   }
 }

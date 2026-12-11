@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { paramsValidos } from "../agentes/catalogo";
 import {
+  avaliar,
   assinaturas,
   fatura,
   gastoAlto,
@@ -35,6 +36,7 @@ const base = (
 ): DataState => ({
   version: 1,
   nome: "Ana",
+  metas: [],
   categorias: [
     { id: "mercado", nome: "Mercado" },
     { id: "delivery", nome: "Delivery" },
@@ -232,5 +234,48 @@ describe("resumo semanal", () => {
     expect(m.mediaAnterior).toBe(200 / 4);
     expect(textoSemana(m)).toContain("200% acima da média");
     expect(numerosSemana(base([]), HOJE)).toBeNull();
+  });
+});
+
+describe("metas", () => {
+  const m = {
+    id: "m1",
+    nome: "Viagem",
+    alvo: 6000,
+    prazo: "2027-05-31",
+    criadaEm: "2026-06-01",
+    aportes: [{ id: "a", data: "2026-09-05", valor: 3000 }],
+  };
+
+  it("lembra a partir do dia escolhido quando o mês está abaixo do plano", () => {
+    const s = base([], { metas: [m] });
+    expect(avaliar("metas", { dia: 20 }, s, "2026-12-11")).toEqual([]);
+    const [v] = avaliar("metas", { dia: 20 }, s, "2026-12-21");
+    expect(v.chave).toBe("meta:2026-12:m1:lembrete");
+    expect(v.titulo).toContain("Viagem");
+  });
+
+  it("não lembra quem já guardou o do mês", () => {
+    const s = base([], {
+      metas: [
+        {
+          ...m,
+          aportes: [...m.aportes, { id: "b", data: "2026-12-02", valor: 600 }],
+        },
+      ],
+    });
+    expect(avaliar("metas", { dia: 1 }, s, "2026-12-21")).toEqual([]);
+  });
+
+  it("comemora a meta concluída e avisa o prazo vencido", () => {
+    const cheia = {
+      ...m,
+      aportes: [{ id: "a", data: "2026-09-05", valor: 6000 }],
+    };
+    const vencida = { ...m, id: "m2", prazo: "2026-11-30" };
+    const s = base([], { metas: [cheia, vencida] });
+    expect(
+      avaliar("metas", { dia: 20 }, s, "2026-12-11").map((v) => v.chave),
+    ).toEqual(["meta:m1:concluida", "meta:m2:vencida:2026-11-30"]);
   });
 });

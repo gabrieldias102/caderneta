@@ -5,6 +5,7 @@ import type {
   DataState,
   Importacao,
   Lancamento,
+  Meta,
   Regra,
 } from "./types";
 
@@ -24,6 +25,7 @@ export interface SyncPayload {
   regras?: Ops<Regra>;
   importacoes?: Ops<Importacao>;
   orcamentos?: Ops<{ categoriaId: string; limite: number }>;
+  metas?: Ops<Meta>;
   perfil?: Partial<Pick<DataState, "nome" | "prefs" | "grupo" | "resumoIA">> & {
     grupoRemovido?: boolean;
   };
@@ -74,6 +76,10 @@ export function diffState(a: DataState, b: DataState): SyncPayload | null {
     const d = diffById(a.importacoes, b.importacoes);
     if (d) p.importacoes = d;
   }
+  if (a.metas !== b.metas) {
+    const d = diffById(a.metas, b.metas);
+    if (d) p.metas = d;
+  }
   if (a.orcamentos !== b.orcamentos) {
     const upsert = Object.entries(b.orcamentos)
       .filter(([k, v]) => v > 0 && a.orcamentos[k] !== v)
@@ -109,6 +115,7 @@ export function mergePayload(a: SyncPayload, b: SyncPayload): SyncPayload {
     "regras",
     "importacoes",
     "orcamentos",
+    "metas",
   ] as const) {
     const x = a[key] as Ops<{ id?: string; categoriaId?: string }> | undefined;
     const y = b[key] as Ops<{ id?: string; categoriaId?: string }> | undefined;
@@ -188,6 +195,7 @@ export function aplicarRemoto(
       | "contas"
       | "regras"
       | "importacoes"
+      | "metas"
       | (typeof SO_SERVIDOR)[number],
     atual: T[],
     vindos: (T & { ordem?: number })[] | undefined,
@@ -232,6 +240,9 @@ export function aplicarRemoto(
     porDataDesc,
   );
   out.regras = lista("regras", s.regras, a.regras, () => 0);
+  out.metas = lista("metas", s.metas, a.metas, (x, y) =>
+    x.criadaEm.localeCompare(y.criadaEm),
+  );
   out.categorias = lista("categorias", s.categorias, a.categorias, "ordem");
   out.contas = lista("contas", s.contas, a.contas, "ordem");
   // Só o servidor altera conexões e investimentos.

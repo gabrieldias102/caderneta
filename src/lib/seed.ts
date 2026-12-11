@@ -489,6 +489,35 @@ export function seedState(): DataState {
         ignorados: 0,
       },
     ],
+    metas: [
+      {
+        id: "meta-reserva",
+        nome: "Reserva de emergência",
+        alvo: 15000,
+        prazo: "2027-06-30",
+        criadaEm: "2026-03-10",
+        aportes: [
+          { id: "ap1", data: "2026-03-10", valor: 3000, inicial: true },
+          ...["04", "05", "06", "07", "08", "09"].map((m, i) => ({
+            id: `ap${i + 2}`,
+            data: `2026-${m}-06`,
+            valor: 800,
+          })),
+        ],
+      },
+      {
+        id: "meta-chile",
+        nome: "Viagem para o Chile",
+        alvo: 8000,
+        prazo: "2027-01-31",
+        criadaEm: "2026-06-02",
+        aportes: ["06", "07", "08", "09"].map((m, i) => ({
+          id: `apc${i + 1}`,
+          data: `2026-${m}-08`,
+          valor: 500,
+        })),
+      },
+    ],
     prefs: {
       budget: true,
       thr: 80,

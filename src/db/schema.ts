@@ -13,7 +13,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Prefs } from "@/lib/types";
+import type { Aporte, Prefs } from "@/lib/types";
 
 /**
  * Todas as tabelas de dados são particionadas por usuário: a chave primária é
@@ -198,6 +198,21 @@ export const importacoes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
 
+export const metas = pgTable(
+  "metas",
+  {
+    ...owned,
+    nome: text("nome").notNull(),
+    alvo: dinheiro("alvo").notNull(),
+    prazo: date("prazo"),
+    vinculoTipo: text("vinculo_tipo", { enum: ["conta", "investimento"] }),
+    vinculoId: text("vinculo_id"),
+    aportes: jsonb("aportes").$type<Aporte[]>().notNull().default([]),
+    criadaEm: date("criada_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
 /** Limite de tentativas (login, cadastro, resumo por IA), compartilhado entre instâncias. */
 export const tentativas = pgTable(
   "tentativas",
@@ -222,6 +237,7 @@ export const exclusoes = pgTable(
         "regras",
         "importacoes",
         "orcamentos",
+        "metas",
         "conexoes",
         "investimentos",
         "agentes",

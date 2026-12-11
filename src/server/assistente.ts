@@ -10,6 +10,7 @@ import {
   buscarLancamentos,
   contasESaldos,
   evolucaoMensal,
+  metasEPlano,
   orcamentosDoMes,
   parcelasFuturas,
   resumoPeriodo,
@@ -56,7 +57,7 @@ export async function autorizarAssistente(userId: string, sim: boolean) {
 
 /* ── Instruções ──────────────────────────────────────────────────────────── */
 
-const SISTEMA = `Você é o assistente da Caderneta, um app brasileiro de finanças pessoais. Responde perguntas da pessoa sobre o dinheiro dela usando as ferramentas, que leem os lançamentos, contas, cartões, orçamentos e investimentos dela.
+const SISTEMA = `Você é o assistente da Caderneta, um app brasileiro de finanças pessoais. Responde perguntas da pessoa sobre o dinheiro dela usando as ferramentas, que leem os lançamentos, contas, cartões, orçamentos, metas e investimentos dela.
 
 Como responder:
 - Português do Brasil, linguagem simples, tratando a pessoa por "você". Direto ao ponto: a resposta primeiro, depois só o detalhe que ajuda.
@@ -96,6 +97,7 @@ export const ROTULOS: Record<string, string> = {
   orcamentos_do_mes: "Conferindo orçamentos",
   parcelas_futuras: "Vendo parcelas",
   evolucao_mensal: "Comparando meses",
+  metas_e_plano: "Vendo metas e o plano do mês",
 };
 
 function ferramentas(s: DataState, hoje: string) {
@@ -172,6 +174,13 @@ function ferramentas(s: DataState, hoje: string) {
         meses: z.number().int().describe("Quantos meses, de 1 a 12"),
       }),
       run: ({ meses }) => json(evolucaoMensal(s, meses, hoje)),
+    }),
+    betaZodTool({
+      name: "metas_e_plano",
+      description:
+        'Metas de economia da pessoa (quanto já guardou, quanto falta, quanto guardar por mês até o prazo, ritmo recente e situação) e o plano do mês: renda média, cobranças fixas, parcelas, gasto do dia a dia, o que as metas pedem e a sobra prevista. Use para perguntas como "vou conseguir juntar para a viagem?" ou "quanto sobra este mês?".',
+      inputSchema: z.object({}),
+      run: () => json(metasEPlano(s, hoje)),
     }),
   ];
   // Entradas chegam à medida que são geradas; o runner valida cada uma pelo schema Zod.

@@ -106,6 +106,28 @@ export interface Investimento {
   vencimento?: ISODate;
 }
 
+/** Dinheiro posto (positivo) ou tirado (negativo) de uma meta. */
+export interface Aporte {
+  id: string;
+  data: ISODate;
+  valor: number;
+  /** O que já estava guardado ao criar a meta: conta no total, não no ritmo. */
+  inicial?: boolean;
+}
+
+/** Objetivo de guardar dinheiro (reserva, viagem, entrada do apartamento…). */
+export interface Meta {
+  id: string;
+  nome: string;
+  alvo: number;
+  /** Até quando (último dia do mês escolhido). Sem prazo = guardar no seu ritmo. */
+  prazo?: ISODate;
+  /** O valor guardado é o saldo desta conta ou investimento, em vez da soma dos aportes. */
+  vinculo?: { tipo: "conta" | "investimento"; id: string };
+  aportes: Aporte[];
+  criadaEm: ISODate;
+}
+
 export interface Regra {
   id: string;
   estabelecimento: string;
@@ -187,6 +209,7 @@ export interface DataState {
   regras: Regra[];
   orcamentos: Record<string, number>;
   importacoes: Importacao[];
+  metas: Meta[];
   prefs: Prefs;
   /** Grupo de contas compartilhadas; ausente até o usuário criar um. */
   grupo?: Grupo;
@@ -217,6 +240,7 @@ export type Colecao =
   | "regras"
   | "importacoes"
   | "orcamentos"
+  | "metas"
   | "conexoes"
   | "investimentos"
   | "agentes"
@@ -233,6 +257,7 @@ export interface Alteracoes {
   regras?: Regra[];
   importacoes?: Importacao[];
   orcamentos?: { categoriaId: string; limite: number }[];
+  metas?: Meta[];
   conexoes?: Conexao[];
   investimentos?: Investimento[];
   agentes?: Agente[];

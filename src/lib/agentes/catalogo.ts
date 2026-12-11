@@ -93,6 +93,23 @@ export const AGENTES = {
       },
     ],
   },
+  metas: {
+    nome: "Acompanhamento de metas",
+    descricao:
+      "Comemora quando uma meta é concluída, avisa quando o prazo passa e, a partir de um dia do mês, lembra quanto falta guardar no mês para seguir no ritmo.",
+    quando: "Todo dia e depois de cada atualização do banco",
+    params: [
+      {
+        chave: "dia",
+        rotulo: "Lembrar a partir do dia",
+        unidade: "dias",
+        min: 1,
+        max: 28,
+        passo: 1,
+        padrao: 20,
+      },
+    ],
+  },
   resumo_semanal: {
     nome: "Resumo semanal",
     descricao:
