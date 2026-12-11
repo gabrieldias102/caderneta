@@ -16,6 +16,8 @@ export interface Limites {
   mensagensMes: number;
   /** Resumos do mês gerados por IA, por dia. */
   resumosDia: number;
+  /** Pedidos à IA na importação (categorizar ou ler um PDF), por dia. */
+  iaImportacaoDia: number;
 }
 
 export interface Plano {
@@ -31,13 +33,25 @@ export const PLANOS: Record<PlanoId, Plano> = {
     id: "gratis",
     nome: "Grátis",
     precoMes: 0,
-    limites: { bancos: 1, agentes: 1, mensagensMes: 30, resumosDia: 3 },
+    limites: {
+      bancos: 1,
+      agentes: 1,
+      mensagensMes: 30,
+      resumosDia: 3,
+      iaImportacaoDia: 10,
+    },
   },
   pro: {
     id: "pro",
     nome: "Pro",
     precoMes: 19.9,
-    limites: { bancos: 5, agentes: 5, mensagensMes: 500, resumosDia: 10 },
+    limites: {
+      bancos: 5,
+      agentes: 5,
+      mensagensMes: 500,
+      resumosDia: 10,
+      iaImportacaoDia: 60,
+    },
   },
   premium: {
     id: "premium",
@@ -48,6 +62,7 @@ export const PLANOS: Record<PlanoId, Plano> = {
       agentes: 20,
       mensagensMes: Infinity,
       resumosDia: 20,
+      iaImportacaoDia: 200,
     },
   },
 };

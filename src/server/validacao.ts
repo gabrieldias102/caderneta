@@ -199,3 +199,16 @@ export const lerAvisosSchema = z.union([
   z.object({ ids: z.array(z.string().min(1).max(200)).min(1).max(200) }),
   z.object({ todos: z.literal(true) }),
 ]);
+
+export const categorizarSchema = z.object({
+  itens: z
+    .array(
+      z.object({
+        k: z.string().min(1).max(20),
+        descricao: z.string().trim().min(1).max(300),
+        valor: z.number().finite(),
+      }),
+    )
+    .min(1)
+    .max(200),
+});

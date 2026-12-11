@@ -21,7 +21,7 @@ npm run build
 
 Ao criar a conta dá para começar com os **dados de exemplo** (setembro/2026) ou vazio. Em Configurações › Conta é possível carregar os dados de exemplo depois.
 
-Para o **resumo por IA** (Relatórios › Gerar de novo) e o **Assistente**, defina `ANTHROPIC_API_KEY` em `.env.local`. Sem a chave, o resumo é montado localmente a partir dos mesmos números e o Assistente avisa que não está configurado.
+Para o **resumo por IA** (Relatórios › Gerar de novo), o **Assistente** e a **IA na importação**, defina `ANTHROPIC_API_KEY` em `.env.local`. Sem a chave, o resumo é montado localmente a partir dos mesmos números e o Assistente e a IA na importação avisam que não estão configurados.
 
 Mudou o schema (`src/db/schema.ts`)? `npm run db:generate` cria a migração em `drizzle/` e `npm run db:migrate` aplica.
 
@@ -38,7 +38,8 @@ Deploy na Vercel com Postgres gerenciado (Neon): veja **[docs/DEPLOY.md](docs/DE
   - O cliente guarda a última revisão que tem e chama `GET /api/sync?desde=N` depois de cada envio, ao voltar para a aba, ao reconectar e a cada 30 s com a aba à vista. O que chega é mesclado por `aplicarRemoto`; o que tem alteração local pendente fica como está (a versão local sobe em seguida e vence: última gravação ganha, por linha).
   - Quem grava no servidor por conta própria (importação automática, agentes) deve usar a mesma revisão: chame `proximaRev` dentro da transação (`src/server/dados.ts`).
   - Carregar os dados de exemplo substitui tudo e marca `reset_rev`: os outros aparelhos recebem `reset` e recarregam.
-- **Arquivos importados**: continuam sendo lidos no navegador. O servidor recebe só os lançamentos já revisados — o arquivo nunca sai do aparelho.
+- **Arquivos importados**: continuam sendo lidos no navegador. O servidor recebe só os lançamentos já revisados — o arquivo nunca sai do aparelho, a não ser com a IA na importação ligada (abaixo).
+- **IA na importação**: com uma autorização própria (`consentimentos`, documento `importacao_ia`, ligada e desligada na tela de importação), a IA sugere a categoria dos itens que as regras, o histórico e as palavras-chave não resolveram (`/api/importar/categorizar`: só descrição e valor, até 200 itens, resposta estruturada com `betaZodOutputFormat`; categorias inexistentes são descartadas) e lê PDFs que o navegador não conseguiu ler (`/api/importar/pdf`: até 4 MB, o PDF vai como documento e não é guardado; linhas com data ou valor inválidos são descartadas). As partes puras ficam em `src/lib/import/ia.ts`; a chamada à IA, em `src/server/importacao-ia.ts`. A IA nunca passa de 95% de confiança e só troca uma sugestão local se estiver mais confiante; itens com regra, editados, neutros ou Pix para pessoa física não vão para ela. Se a IA falhar, a importação segue com as sugestões locais. Cada pedido consome a cota `iaImportacaoDia` (Grátis: 10 por dia).
 - **CSRF**: rotas que alteram dados exigem mesma origem (`Origin`/`Sec-Fetch-Site`) e o cookie é `SameSite=Lax`.
 - **Cabeçalhos**: CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy` em todas as respostas (`next.config.ts`).
 - **Conta**: em Configurações › Conta é possível exportar tudo em JSON e excluir a conta (pede a senha; os dados são apagados em cascata).

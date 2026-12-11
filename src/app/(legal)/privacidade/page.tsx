@@ -71,7 +71,9 @@ export default function Privacidade() {
           aparelho.
         </strong>{" "}
         Eles são lidos no navegador e só os lançamentos que você revisou e
-        confirmou são enviados ao servidor.
+        confirmou são enviados ao servidor. A exceção é a IA na importação,
+        quando você a liga (seção 4): aí um PDF que o navegador não consiga ler
+        vai para a IA ler, e não é guardado.
       </p>
 
       <h2>3. Para que usamos</h2>
@@ -97,7 +99,7 @@ export default function Privacidade() {
       </p>
 
       <h2>4. Inteligência artificial</h2>
-      <p>Usamos o modelo Claude, da Anthropic, em três recursos:</p>
+      <p>Usamos o modelo Claude, da Anthropic, em quatro recursos:</p>
       <ul>
         <li>
           <strong>Resumo do mês:</strong> envia só{" "}
@@ -116,6 +118,16 @@ export default function Privacidade() {
           Anthropic a sua pergunta e as partes dos seus dados necessárias para a
           resposta: datas, descrições, valores e categorias de lançamentos,
           nomes e saldos de contas e cartões, orçamentos e investimentos (base
+          legal: consentimento, art. 7º, I).
+        </li>
+        <li>
+          <strong>IA na importação:</strong> só funciona depois que você a liga
+          na tela de importação, e você pode desligá-la a qualquer momento. Com
+          ela, a descrição e o valor dos lançamentos que as suas regras e o seu
+          histórico não categorizaram vão para a Anthropic sugerir a categoria;
+          e um PDF de extrato ou fatura que o navegador não consiga ler vai
+          inteiro para ela extrair os lançamentos. Nem o PDF nem as descrições
+          ficam guardados por nós além do que você confirmar na revisão (base
           legal: consentimento, art. 7º, I).
         </li>
       </ul>

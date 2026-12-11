@@ -262,9 +262,12 @@ export const consentimentos = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** "assistente" = autorização para o chat de IA ler os lançamentos (revogável). */
+    /**
+     * "assistente" = autorização para o chat de IA ler os lançamentos;
+     * "importacao_ia" = para a IA categorizar e ler PDFs na importação. Revogáveis.
+     */
     documento: text("documento", {
-      enum: ["termos", "privacidade", "assistente"],
+      enum: ["termos", "privacidade", "assistente", "importacao_ia"],
     }).notNull(),
     versao: text("versao").notNull(),
     aceitoEm: timestamp("aceito_em", { withTimezone: true })

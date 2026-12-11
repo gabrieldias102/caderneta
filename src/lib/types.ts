@@ -141,6 +141,8 @@ export interface ItemRevisao {
   parcela?: Parcela;
   /** Data (dd/mm) do lançamento que parece ser o mesmo. */
   duplicataDe?: string;
+  /** Categoria sugerida pela IA (não por regra, histórico ou palavra-chave). */
+  porIA?: boolean;
 }
 
 export interface GastoParceiro {
@@ -204,6 +206,8 @@ export interface InfoConta {
   documentosPendentes: DocumentoId[];
   /** Autorizou o assistente de IA a ler os lançamentos. */
   assistente?: boolean;
+  /** Autorizou a IA a categorizar e ler PDFs na importação. */
+  importacaoIA?: boolean;
 }
 
 export type Colecao =

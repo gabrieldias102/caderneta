@@ -17,7 +17,7 @@ export async function planoDe(userId: string): Promise<Plano> {
   return PLANOS[a.plano];
 }
 
-type RecursoPeriodico = "mensagensMes" | "resumosDia";
+type RecursoPeriodico = "mensagensMes" | "resumosDia" | "iaImportacaoDia";
 
 const periodoDe = (recurso: RecursoPeriodico, agora = new Date()) => {
   const dia = toISO(agora);
