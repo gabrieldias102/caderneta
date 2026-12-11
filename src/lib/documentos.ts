@@ -4,7 +4,7 @@
  */
 export const VERSOES_DOCUMENTOS = {
   termos: "2026-12-10",
-  privacidade: "2026-12-11",
+  privacidade: "2026-12-12",
 } as const;
 
 /**
@@ -12,6 +12,12 @@ export const VERSOES_DOCUMENTOS = {
  * IA exige uma versão nova (e um novo "Permitir" de cada pessoa).
  */
 export const VERSAO_ASSISTENTE = "2026-12-10";
+
+/**
+ * Versão do texto de autorização da IA na importação (categorizar lançamentos
+ * e ler PDFs). Mesma regra: mudou o que vai à IA, versão nova.
+ */
+export const VERSAO_IMPORTACAO_IA = "2026-12-11";
 
 export type DocumentoId = keyof typeof VERSOES_DOCUMENTOS;
 

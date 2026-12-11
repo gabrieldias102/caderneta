@@ -19,6 +19,8 @@ export interface ArquivoLido {
   /** Conta a criar quando o banco do arquivo não está entre as do usuário. */
   sugestao?: Omit<Conta, "id">;
   hint: string;
+  /** PDF cujo texto não deu para ler aqui (escaneado ou layout estranho): só a IA lê. */
+  semLancamentos?: boolean;
 }
 
 const extOf = (name: string) => name.split(".").pop()!.toLowerCase();
@@ -102,17 +104,16 @@ export async function lerArquivo(
       cartao: alvo?.tipo === "cartao",
       fallbackYear: ano,
     });
-    if (!rows.length)
-      throw new ParseError(
-        "Não encontrei lançamentos neste PDF. Se o banco oferecer OFX ou CSV, prefira esses formatos.",
-      );
     return {
       rows,
+      semLancamentos: !rows.length || undefined,
       destino,
       sugestao: destino ? undefined : sugerirConta(file.name, texto, cartao),
-      hint: destino
-        ? `${destino.tipo === "cartao" ? "Fatura" : "Extrato"} ${destino.nome.split(" ")[0]} detectad${destino.tipo === "cartao" ? "a" : "o"}`
-        : "PDF — escolha o destino",
+      hint: !rows.length
+        ? "Não consegui ler os lançamentos deste PDF aqui"
+        : destino
+          ? `${destino.tipo === "cartao" ? "Fatura" : "Extrato"} ${destino.nome.split(" ")[0]} detectad${destino.tipo === "cartao" ? "a" : "o"}`
+          : "PDF — escolha o destino",
     };
   }
   throw new ParseError("Formato não suportado — use PDF, OFX ou CSV");

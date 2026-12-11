@@ -20,6 +20,7 @@ import { ParseError } from "@/lib/import/parsers";
 import { MAX_BYTES, extensaoValida, lerArquivo } from "@/lib/import/read";
 import { useApp } from "@/lib/store";
 import type { Conta } from "@/lib/types";
+import { IaImportacao } from "./ia-importacao";
 
 const EXEMPLOS = [
   "fatura-nubank-set.csv",
@@ -107,6 +108,7 @@ export function UploadStep() {
             </div>
           )}
           {imp.file?.sugestao && <NovaConta sugestao={imp.file.sugestao} />}
+          <IaImportacao />
           {imp.error && <FormError>{imp.error}</FormError>}
           <div className="grid gap-1.5">
             <div className="text-xs text-neutral-700">
@@ -150,6 +152,8 @@ export function UploadStep() {
           <div className="text-xs text-neutral-700">
             O arquivo é lido e descartado. Nada é enviado ao banco e nada é
             lançado antes da sua revisão.
+            {data.conta?.importacaoIA &&
+              " Com a IA ligada, só o necessário vai para ela, como explicado ao lado."}
           </div>
           <div className="mt-2 grid gap-2 border-t border-divider pt-4">
             <div className="text-md text-neutral-700">

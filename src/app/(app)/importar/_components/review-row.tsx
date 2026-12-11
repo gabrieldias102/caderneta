@@ -178,6 +178,8 @@ function Confidence({ r }: { r: ItemRevisao }) {
 
 function ReviewTags({ r }: { r: ItemRevisao }) {
   const tags: { variant: TagVariant; label: string }[] = [];
+  if (r.porIA && !r.editado)
+    tags.push({ variant: "outline", label: "Sugerida pela IA" });
   if (r.pix?.pessoaFisica)
     tags.push({ variant: "accent", label: "Pix para pessoa física" });
   else if (r.pix) tags.push({ variant: "neutral", label: "Pix" });

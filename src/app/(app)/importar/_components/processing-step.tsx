@@ -6,55 +6,110 @@ import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { cn } from "@/lib/cn";
 import { ParseError } from "@/lib/import/parsers";
+import { aplicarSugestoes, paraCategorizar } from "@/lib/import/ia";
 import { ajustarSinal, montarRevisao } from "@/lib/import/pipeline";
 import { lerArquivo } from "@/lib/import/read";
 import { useApp, type ImpState } from "@/lib/store";
 import type { ItemRevisao } from "@/lib/types";
 
-const STAGES: [string, string][] = [
+const STAGES = (ia: boolean): [string, string][] => [
   ["Lendo o arquivo", "PDF, OFX ou CSV → texto estruturado"],
   ["Encontrando lançamentos", "Datas, valores, parcelas e Pix"],
   [
     "Sugerindo categorias",
-    "Regras suas primeiro, depois a sugestão automática",
+    ia
+      ? "Regras suas primeiro, depois o histórico, e a IA para o que sobrar"
+      : "Regras suas primeiro, depois a sugestão automática",
   ],
   ["Checando duplicatas", "Comparando com importações anteriores"],
 ];
 
+/** Erro de uma rota da IA, com a mensagem que ela devolveu. */
+async function postarIA<T>(url: string, init: RequestInit): Promise<T> {
+  const res = await fetch(url, { method: "POST", ...init });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ParseError(j.erro ?? "A IA não respondeu agora.");
+  return j as T;
+}
+
 /** Etapa 2: lê o arquivo de verdade enquanto anima o progresso. */
 export function ProcessingStep() {
-  const { data, imp, setImp, resetImp } = useApp();
+  const { data, imp, setImp, resetImp, flash } = useApp();
+  const ia = !!data.conta?.importacaoIA;
   const result = useRef<{ rows?: ItemRevisao[]; error?: string }>({});
   const destino = data.contas.find((c) => c.id === imp.dest)!;
 
   // Leitura real do arquivo, em paralelo com a animação.
+  // Começa uma vez só: em desenvolvimento o React roda o efeito duas vezes, e
+  // cada leitura com IA gasta um pedido da cota. O resultado vai para um ref,
+  // que a segunda execução do efeito também enxerga.
+  const iniciou = useRef(false);
   useEffect(() => {
-    let vivo = true;
+    if (iniciou.current) return;
+    iniciou.current = true;
     result.current = {};
     (async () => {
       try {
-        const lido = await lerArquivo(imp.file!.obj!, data.contas, destino);
-        const rows = ajustarSinal(lido.rows, destino);
+        const arquivo = imp.file!.obj!;
+        const lido = await lerArquivo(arquivo, data.contas, destino);
+        let brutas = lido.rows;
+        if (lido.semLancamentos) {
+          if (!ia)
+            throw new ParseError(
+              "Não consegui ler os lançamentos deste PDF aqui. Ligue a IA na importação para ela ler o PDF, ou use OFX/CSV se o banco oferecer.",
+            );
+          const corpo = new FormData();
+          corpo.append("arquivo", arquivo);
+          const r = await postarIA<{ tipo: string; rows: typeof brutas }>(
+            "/api/importar/pdf",
+            { body: corpo },
+          );
+          if (r.tipo === "outro")
+            throw new ParseError(
+              "Este PDF não parece um extrato ou uma fatura.",
+            );
+          brutas = r.rows;
+        }
+        const rows = ajustarSinal(brutas, destino);
         if (!rows.length)
           throw new ParseError("Nenhum lançamento encontrado no arquivo");
-        if (vivo)
-          result.current.rows = montarRevisao(rows, {
-            contaId: destino.id,
-            regras: data.regras,
-            lancamentos: data.lancamentos,
-            contas: data.contas,
-          });
+        let revisao = montarRevisao(rows, {
+          contaId: destino.id,
+          regras: data.regras,
+          lancamentos: data.lancamentos,
+          contas: data.contas,
+        });
+        const pedir = ia ? paraCategorizar(revisao) : [];
+        if (pedir.length) {
+          // Se a IA falhar, segue com as sugestões locais.
+          try {
+            const { sugestoes } = await postarIA<{
+              sugestoes: Parameters<typeof aplicarSugestoes>[1];
+            }>("/api/importar/categorizar", {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ itens: pedir }),
+            });
+            revisao = aplicarSugestoes(
+              revisao,
+              sugestoes,
+              new Set(data.categorias.map((c) => c.id)),
+            );
+          } catch (e) {
+            flash(
+              e instanceof ParseError
+                ? `${e.message} Usei só as sugestões locais.`
+                : "A IA não respondeu. Usei só as sugestões locais.",
+            );
+          }
+        }
+        result.current.rows = revisao;
       } catch (e) {
-        if (vivo)
-          result.current.error =
-            e instanceof ParseError
-              ? e.message
-              : "Não foi possível ler este arquivo.";
+        result.current.error =
+          e instanceof ParseError
+            ? e.message
+            : "Não foi possível ler este arquivo.";
       }
     })();
-    return () => {
-      vivo = false;
-    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -85,13 +140,18 @@ export function ProcessingStep() {
         {imp.progress}
         <span className="text-accent">%</span>
       </div>
+      {ia && imp.progress >= 96 && (
+        <div className="text-sm text-neutral-700" aria-live="polite">
+          Esperando a IA… um PDF pode levar até um minuto.
+        </div>
+      )}
       <ProgressBar
         value={imp.progress}
         className="h-1.5"
         fillClassName="bg-accent transition-[width] duration-120 ease-linear"
       />
       <div className="border-t border-divider">
-        {STAGES.map(([l, sub], i) => {
+        {STAGES(ia).map(([l, sub], i) => {
           const done = i < stNow || imp.progress >= 100,
             act = i === stNow && !done;
           return (
