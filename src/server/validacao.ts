@@ -73,6 +73,18 @@ export const importacaoSchema = z.object({
   ignorados: z.number().int().min(0),
 });
 
+export const metaSchema = z.object({
+  id,
+  nome: texto(80).trim().min(1),
+  alvo: valor.positive(),
+  prazo: data.optional(),
+  vinculo: z.object({ tipo: z.enum(["conta", "investimento"]), id }).optional(),
+  aportes: z
+    .array(z.object({ id, data, valor, inicial: z.literal(true).optional() }))
+    .max(2000),
+  criadaEm: data,
+});
+
 export const prefsSchema = z.object({
   budget: z.boolean(),
   thr: z.number().int().min(1).max(100),
@@ -108,6 +120,7 @@ export const syncSchema = z.object({
   regras: ops(regraSchema),
   importacoes: ops(importacaoSchema),
   orcamentos: ops(z.object({ categoriaId: id, limite: valor.nonnegative() })),
+  metas: ops(metaSchema),
   perfil: z
     .object({
       nome: texto(80).min(1).optional(),

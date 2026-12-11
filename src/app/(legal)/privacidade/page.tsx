@@ -39,8 +39,9 @@ export default function Privacidade() {
         <li>
           <strong>Dados financeiros que você cadastra ou importa:</strong>{" "}
           lançamentos (data, descrição, estabelecimento, valor, categoria),
-          contas e cartões, regras de categoria, orçamentos e o histórico de
-          importações (nome do arquivo e quantidade de lançamentos).
+          contas e cartões, regras de categoria, orçamentos, metas de economia
+          (nome, valor, prazo e aportes) e o histórico de importações (nome do
+          arquivo e quantidade de lançamentos).
         </li>
         <li>
           <strong>Bancos conectados (Open Finance), se você conectar:</strong>{" "}
@@ -117,8 +118,8 @@ export default function Privacidade() {
           você pode desativá-lo a qualquer momento. Para responder, ele envia à
           Anthropic a sua pergunta e as partes dos seus dados necessárias para a
           resposta: datas, descrições, valores e categorias de lançamentos,
-          nomes e saldos de contas e cartões, orçamentos e investimentos (base
-          legal: consentimento, art. 7º, I).
+          nomes e saldos de contas e cartões, orçamentos, metas e investimentos
+          (base legal: consentimento, art. 7º, I).
         </li>
         <li>
           <strong>IA na importação:</strong> só funciona depois que você a liga

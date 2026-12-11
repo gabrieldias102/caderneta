@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  metasEPlano,
   alcance,
   buscarLancamentos,
   contasESaldos,
@@ -7,6 +8,7 @@ import {
   orcamentosDoMes,
   resumoPeriodo,
 } from "../assistente/consultas";
+import { seedState } from "../seed";
 import type { DataState, Lancamento } from "../types";
 
 const l = (
@@ -23,6 +25,7 @@ const l = (
 const estado: DataState = {
   version: 1,
   nome: "Ana",
+  metas: [],
   categorias: [
     { id: "mercado", nome: "Mercado" },
     { id: "delivery", nome: "Delivery" },
@@ -155,5 +158,19 @@ describe("consultas do assistente", () => {
 
   it("informa o alcance dos dados", () => {
     expect(alcance(estado)).toEqual({ de: "2026-11-20", ate: "2026-12-06" });
+  });
+});
+
+describe("metasEPlano", () => {
+  it("traz progresso e quanto guardar, com valores já calculados", () => {
+    const s = seedState();
+    const r = metasEPlano(s, "2026-09-23");
+    const chile = r.metas.find((m) => m.nome === "Viagem para o Chile")!;
+    expect(chile.guardado).toBe(2000);
+    expect(chile.falta).toBe(6000);
+    // (6000 que faltam + 500 guardados em setembro) / 5 meses (set a jan)
+    expect(chile.guardarPorMes).toBe(1300);
+    expect(chile.origemDoValor).toBe("aportes registrados à mão");
+    expect(r.planoDoMes?.rendaMedia).toBeGreaterThan(0);
   });
 });

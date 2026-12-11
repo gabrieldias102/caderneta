@@ -135,6 +135,28 @@ const TOPICOS: Topico[] = [
     ],
   },
   {
+    id: "metas",
+    titulo: "Metas e plano do mês",
+    resumo:
+      "Junte dinheiro para um objetivo e veja quanto sobra no mês depois do que já está comprometido.",
+    passos: [
+      <>
+        Em <Tela href="/metas">Metas</Tela>, toque em “Nova meta”, dê um nome, o
+        valor e, se quiser, até quando.
+      </>,
+      <>
+        Escolha onde o dinheiro fica: registrando aportes à mão ou acompanhando
+        o saldo de uma conta ou de um investimento.
+      </>,
+      <>Sempre que guardar (ou tirar) dinheiro, toque em “Registrar aporte”.</>,
+    ],
+    dicas: [
+      "Com prazo, o app calcula quanto guardar por mês e diz se o seu ritmo dos últimos meses chega lá.",
+      "O plano do mês usa a média dos últimos três meses: o que costuma entrar, as cobranças que se repetem todo mês, as parcelas que vão cair, o gasto do dia a dia e o que as metas pedem.",
+      "O agente “Acompanhamento de metas”, em Agentes, comemora metas concluídas e lembra quando o mês está abaixo do plano.",
+    ],
+  },
+  {
     id: "relatorios",
     titulo: "Relatórios",
     resumo: (

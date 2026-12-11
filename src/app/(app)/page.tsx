@@ -21,7 +21,8 @@ import { Tag } from "@/components/ui/tag";
 import { useAlertas } from "@/hooks/use-alertas";
 import { useMarcarLidos } from "@/hooks/use-agentes";
 import { catNome, doMes, orcamentos, periodo, totais } from "@/lib/derive";
-import { DOW_LONG, MES, brl, parseISO, sgn } from "@/lib/format";
+import { DOW_LONG, MES, brl, brl0, parseISO, sgn } from "@/lib/format";
+import { progressoMeta } from "@/lib/metas";
 import { useApp } from "@/lib/store";
 
 export default function Dashboard() {
@@ -82,6 +83,8 @@ export default function Dashboard() {
         <CategoryBreakdown porCat={porCat} />
         <AlertsPanel />
       </AutoGrid>
+
+      <MetasResumo />
 
       <Section className="mt-6">
         <SectionHeader title="Últimos lançamentos">
@@ -243,6 +246,49 @@ function AlertsPanel() {
           }
         />
       ))}
+    </Section>
+  );
+}
+
+/** As metas em andamento, com a barra de progresso. Some sem metas. */
+function MetasResumo() {
+  const { data, hoje } = useApp();
+  if (!data.metas.length) return null;
+  const metas = data.metas
+    .map((m) => ({ m, p: progressoMeta(data, m, hoje) }))
+    .sort(
+      (a, b) =>
+        Number(a.p.status === "concluida") -
+          Number(b.p.status === "concluida") || b.p.pct - a.p.pct,
+    )
+    .slice(0, 3);
+  return (
+    <Section className="mt-6">
+      <SectionHeader title="Metas">
+        <Link href="/metas" className={buttonVariants({ variant: "ghost" })}>
+          Ver todas
+        </Link>
+      </SectionHeader>
+      <AutoGrid min={220} className="mt-3 gap-4">
+        {metas.map(({ m, p }) => (
+          <Link
+            key={m.id}
+            href="/metas"
+            className="grid gap-1.5 rounded-md text-fg no-underline hover:text-accent-700"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="truncate text-md font-semibold">{m.nome}</span>
+              <span className="text-xs num">{Math.floor(p.pct)}%</span>
+            </div>
+            <ProgressBar value={p.pct} />
+            <div className="text-xs num text-neutral-700">
+              {brl(p.guardado)} de {brl0(m.alvo)}
+              {p.status === "atrasada" && " · abaixo do ritmo"}
+              {p.status === "concluida" && " · concluída"}
+            </div>
+          </Link>
+        ))}
+      </AutoGrid>
     </Section>
   );
 }
