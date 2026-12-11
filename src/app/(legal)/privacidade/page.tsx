@@ -97,13 +97,18 @@ export default function Privacidade() {
       </p>
 
       <h2>4. Inteligência artificial</h2>
-      <p>Usamos o modelo Claude, da Anthropic, em dois recursos:</p>
+      <p>Usamos o modelo Claude, da Anthropic, em três recursos:</p>
       <ul>
         <li>
           <strong>Resumo do mês:</strong> envia só{" "}
           <strong>totais agregados</strong> (receitas, despesas e valores por
           categoria do mês atual e do anterior). Lançamentos individuais,
           descrições e estabelecimentos não são enviados.
+        </li>
+        <li>
+          <strong>Resumo semanal</strong> (agente que você liga em Agentes):
+          como o resumo do mês, envia só totais agregados da semana e das
+          semanas anteriores.
         </li>
         <li>
           <strong>Assistente:</strong> só funciona depois que você o autoriza, e
@@ -134,7 +139,10 @@ export default function Privacidade() {
           Pluggy: conexão com bancos pelo Open Finance, só se você conectar um
           banco.
         </li>
-        <li>Resend: envio dos e-mails da conta.</li>
+        <li>
+          Resend: envio dos e-mails da conta e dos avisos dos agentes que você
+          pedir por e-mail.
+        </li>
       </ul>
       <p>
         Alguns desses fornecedores podem processar dados fora do Brasil, com as

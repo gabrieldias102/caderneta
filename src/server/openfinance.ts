@@ -23,6 +23,7 @@ import {
   type PluggyItem,
   type PluggyTransacao,
 } from "./pluggy";
+import { executarAgentes } from "./agentes";
 
 /** Na primeira sincronização, até 12 meses (o máximo do Open Finance). */
 const HISTORICO_DIAS = 365;
@@ -85,7 +86,23 @@ export async function registrarConexao(userId: string, item: PluggyItem) {
  * lançamentos e investimentos. Idempotente: pode rodar a qualquer momento
  * (webhook, cron, botão "Atualizar").
  */
+/**
+ * Importa o que mudou na conexão e, se veio algo novo, roda os agentes da
+ * pessoa (orçamento, gasto fora do padrão, saldo) para avisar na hora.
+ */
 export async function sincronizarConexao(
+  userId: string,
+  itemId: string,
+): Promise<Resultado> {
+  const r = await importarConexao(userId, itemId);
+  if (r.novos || r.atualizados)
+    await executarAgentes(userId, "sincronizacao").catch((e) =>
+      console.error("agentes após sincronizar falharam", userId, e),
+    );
+  return r;
+}
+
+async function importarConexao(
   userId: string,
   itemId: string,
 ): Promise<Resultado> {

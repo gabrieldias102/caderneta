@@ -177,3 +177,25 @@ export const perguntaSchema = z.object({
     .max(2000, "Pergunta longa demais (até 2.000 caracteres)"),
 });
 export const autorizacaoSchema = z.object({ permitir: z.boolean() });
+
+const paramsAgente = z
+  .record(z.string().max(20), z.number().finite())
+  .optional();
+
+export const novoAgenteSchema = z.object({
+  tipo: z.string().min(1).max(40),
+  params: paramsAgente,
+  email: z.boolean().optional(),
+});
+
+export const alterarAgenteSchema = z.object({
+  id: z.string().min(1).max(40),
+  ativo: z.boolean().optional(),
+  params: paramsAgente,
+  email: z.boolean().optional(),
+});
+
+export const lerAvisosSchema = z.union([
+  z.object({ ids: z.array(z.string().min(1).max(200)).min(1).max(200) }),
+  z.object({ todos: z.literal(true) }),
+]);

@@ -11,6 +11,8 @@ import type {
   Conexao,
   Conta,
   Investimento,
+  Agente,
+  Aviso,
   DataState,
   Grupo,
   Lancamento,
@@ -99,6 +101,28 @@ export const conexaoDe = (c: typeof t.conexoes.$inferSelect): Conexao =>
     consentimentoAte: c.consentimentoAte?.toISOString() ?? null,
     sincronizadaEm: c.sincronizadaEm?.toISOString() ?? null,
   }) as Conexao;
+
+export const agenteDe = (a: typeof t.agentes.$inferSelect): Agente =>
+  semNulos({
+    id: a.id,
+    tipo: a.tipo,
+    ativo: a.ativo,
+    params: a.params,
+    email: a.email,
+    ultimaExecucao: a.ultimaExecucao?.toISOString() ?? null,
+  }) as Agente;
+
+export const avisoDe = (a: typeof t.avisos.$inferSelect): Aviso =>
+  semNulos({
+    id: a.id,
+    agenteId: a.agenteId,
+    tipo: a.tipo,
+    titulo: a.titulo,
+    texto: a.texto,
+    href: a.href,
+    lido: a.lido,
+    criadoEm: a.createdAt.toISOString(),
+  }) as Aviso;
 
 const investimentoDe = (i: typeof t.investimentos.$inferSelect): Investimento =>
   semNulos({
@@ -226,46 +250,68 @@ export async function carregarEstado(
       .select()
       .from(t.perfis)
       .where(eq(t.perfis.userId, u));
-    const [cats, contas, lancs, regras, orcs, imps, conta, cons, invs] =
-      await Promise.all([
-        tx
-          .select()
-          .from(t.categorias)
-          .where(eq(t.categorias.userId, u))
-          .orderBy(asc(t.categorias.ordem)),
-        tx
-          .select()
-          .from(t.contas)
-          .where(eq(t.contas.userId, u))
-          .orderBy(asc(t.contas.ordem)),
-        tx
-          .select()
-          .from(t.lancamentos)
-          .where(eq(t.lancamentos.userId, u))
-          .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
-        tx
-          .select()
-          .from(t.regras)
-          .where(eq(t.regras.userId, u))
-          .orderBy(asc(t.regras.createdAt)),
-        tx.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
-        tx
-          .select()
-          .from(t.importacoes)
-          .where(eq(t.importacoes.userId, u))
-          .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
-        infoConta(tx, u),
-        tx
-          .select()
-          .from(t.conexoes)
-          .where(eq(t.conexoes.userId, u))
-          .orderBy(asc(t.conexoes.conector)),
-        tx
-          .select()
-          .from(t.investimentos)
-          .where(eq(t.investimentos.userId, u))
-          .orderBy(desc(t.investimentos.saldo)),
-      ]);
+    const [
+      cats,
+      contas,
+      lancs,
+      regras,
+      orcs,
+      imps,
+      conta,
+      cons,
+      invs,
+      ags,
+      avs,
+    ] = await Promise.all([
+      tx
+        .select()
+        .from(t.categorias)
+        .where(eq(t.categorias.userId, u))
+        .orderBy(asc(t.categorias.ordem)),
+      tx
+        .select()
+        .from(t.contas)
+        .where(eq(t.contas.userId, u))
+        .orderBy(asc(t.contas.ordem)),
+      tx
+        .select()
+        .from(t.lancamentos)
+        .where(eq(t.lancamentos.userId, u))
+        .orderBy(desc(t.lancamentos.data), desc(t.lancamentos.createdAt)),
+      tx
+        .select()
+        .from(t.regras)
+        .where(eq(t.regras.userId, u))
+        .orderBy(asc(t.regras.createdAt)),
+      tx.select().from(t.orcamentos).where(eq(t.orcamentos.userId, u)),
+      tx
+        .select()
+        .from(t.importacoes)
+        .where(eq(t.importacoes.userId, u))
+        .orderBy(desc(t.importacoes.data), desc(t.importacoes.createdAt)),
+      infoConta(tx, u),
+      tx
+        .select()
+        .from(t.conexoes)
+        .where(eq(t.conexoes.userId, u))
+        .orderBy(asc(t.conexoes.conector)),
+      tx
+        .select()
+        .from(t.investimentos)
+        .where(eq(t.investimentos.userId, u))
+        .orderBy(desc(t.investimentos.saldo)),
+      tx
+        .select()
+        .from(t.agentes)
+        .where(eq(t.agentes.userId, u))
+        .orderBy(asc(t.agentes.createdAt)),
+      tx
+        .select()
+        .from(t.avisos)
+        .where(eq(t.avisos.userId, u))
+        .orderBy(desc(t.avisos.createdAt))
+        .limit(100),
+    ]);
     return {
       version: 1,
       rev: perfil?.rev ?? 0,
@@ -282,6 +328,8 @@ export async function carregarEstado(
       importacoes: imps.map(importacaoDe),
       conexoes: cons.map(conexaoDe),
       investimentos: invs.map(investimentoDe),
+      agentes: ags.map(agenteDe),
+      avisos: avs.map(avisoDe),
       prefs: { ...PREFS_PADRAO, ...(perfil?.prefs ?? {}) },
       ...(perfil?.grupo ? { grupo: perfil.grupo as Grupo } : {}),
       ...(perfil?.resumoIA ? { resumoIA: perfil.resumoIA } : {}),
@@ -317,25 +365,40 @@ export async function alteracoesDesde(
         | typeof t.importacoes
         | typeof t.orcamentos
         | typeof t.conexoes
-        | typeof t.investimentos,
+        | typeof t.investimentos
+        | typeof t.agentes
+        | typeof t.avisos,
     >(
       table: T,
     ) => and(eq(table.userId, u), gt(table.rev, desde));
-    const [cats, contas, lancs, regras, imps, orcs, cons, invs, excl] =
-      await Promise.all([
-        tx.select().from(t.categorias).where(novo(t.categorias)),
-        tx.select().from(t.contas).where(novo(t.contas)),
-        tx.select().from(t.lancamentos).where(novo(t.lancamentos)),
-        tx.select().from(t.regras).where(novo(t.regras)),
-        tx.select().from(t.importacoes).where(novo(t.importacoes)),
-        tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
-        tx.select().from(t.conexoes).where(novo(t.conexoes)),
-        tx.select().from(t.investimentos).where(novo(t.investimentos)),
-        tx
-          .select({ colecao: t.exclusoes.colecao, id: t.exclusoes.id })
-          .from(t.exclusoes)
-          .where(and(eq(t.exclusoes.userId, u), gt(t.exclusoes.rev, desde))),
-      ]);
+    const [
+      cats,
+      contas,
+      lancs,
+      regras,
+      imps,
+      orcs,
+      cons,
+      invs,
+      ags,
+      avs,
+      excl,
+    ] = await Promise.all([
+      tx.select().from(t.categorias).where(novo(t.categorias)),
+      tx.select().from(t.contas).where(novo(t.contas)),
+      tx.select().from(t.lancamentos).where(novo(t.lancamentos)),
+      tx.select().from(t.regras).where(novo(t.regras)),
+      tx.select().from(t.importacoes).where(novo(t.importacoes)),
+      tx.select().from(t.orcamentos).where(novo(t.orcamentos)),
+      tx.select().from(t.conexoes).where(novo(t.conexoes)),
+      tx.select().from(t.investimentos).where(novo(t.investimentos)),
+      tx.select().from(t.agentes).where(novo(t.agentes)),
+      tx.select().from(t.avisos).where(novo(t.avisos)),
+      tx
+        .select({ colecao: t.exclusoes.colecao, id: t.exclusoes.id })
+        .from(t.exclusoes)
+        .where(and(eq(t.exclusoes.userId, u), gt(t.exclusoes.rev, desde))),
+    ]);
 
     const out: Alteracoes = { rev };
     if (cats.length)
@@ -352,6 +415,8 @@ export async function alteracoesDesde(
       }));
     if (cons.length) out.conexoes = cons.map(conexaoDe);
     if (invs.length) out.investimentos = invs.map(investimentoDe);
+    if (ags.length) out.agentes = ags.map(agenteDe);
+    if (avs.length) out.avisos = avs.map(avisoDe);
     if (excl.length) {
       const e: Partial<Record<Colecao, string[]>> = {};
       for (const x of excl) (e[x.colecao] ??= []).push(x.id);

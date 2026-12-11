@@ -18,20 +18,20 @@ navegador ──► Vercel (gru1 · São Paulo)
 
 ## Variáveis de ambiente
 
-| Variável                        | Obrigatória       | Onde é usada                                                                                                                                             |
-| ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                  | sim               | App em execução. Deve ser a URL **com pooler**.                                                                                                          |
-| `DATABASE_URL_UNPOOLED`         | só para migrar    | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`.                                                                              |
-| `ANTHROPIC_API_KEY`             | não               | Resumo do mês por IA e Assistente. Sem ela, o resumo é montado localmente e o Assistente fica indisponível.                                              |
-| `APP_URL`                       | sim               | Endereço público (`https://…`) usado nos links dos e-mails.                                                                                              |
-| `RESEND_API_KEY`                | sim               | Envio dos e-mails de confirmação e de redefinição de senha.                                                                                              |
-| `EMAIL_FROM`                    | sim               | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`).                                                                              |
-| `PLUGGY_CLIENT_ID`              | para Open Finance | Credenciais da Pluggy (dashboard.pluggy.ai). Sem elas, "Conectar banco" avisa que não está configurado.                                                  |
-| `PLUGGY_CLIENT_SECRET`          | para Open Finance | Idem. Nunca vai para o navegador.                                                                                                                        |
-| `PLUGGY_WEBHOOK_SECRET`         | para Open Finance | Segredo longo e aleatório que vai na URL do webhook (`/api/webhooks/pluggy?s=…`). Sem ele (ou sem `APP_URL` https), não há webhook e só o cron atualiza. |
-| `PLUGGY_WEBHOOK_SIGNING_SECRET` | não               | `whsec_…` da Pluggy, se a assinatura de webhooks estiver ativada: confere `X-Pluggy-Signature`.                                                          |
-| `PLUGGY_SANDBOX`                | não               | `1` mostra os bancos de teste da Pluggy no widget também em produção.                                                                                    |
-| `CRON_SECRET`                   | para Open Finance | A Vercel manda no `Authorization` do cron diário (`vercel.json`) que atualiza as conexões.                                                               |
+| Variável                        | Obrigatória       | Onde é usada                                                                                                                                                         |
+| ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | sim               | App em execução. Deve ser a URL **com pooler**.                                                                                                                      |
+| `DATABASE_URL_UNPOOLED`         | só para migrar    | `drizzle-kit migrate` (conexão direta). Se não existir, usa `DATABASE_URL`.                                                                                          |
+| `ANTHROPIC_API_KEY`             | não               | Resumo do mês por IA e Assistente. Sem ela, o resumo é montado localmente e o Assistente fica indisponível.                                                          |
+| `APP_URL`                       | sim               | Endereço público (`https://…`) usado nos links dos e-mails.                                                                                                          |
+| `RESEND_API_KEY`                | sim               | Envio dos e-mails de confirmação e de redefinição de senha.                                                                                                          |
+| `EMAIL_FROM`                    | sim               | Remetente, num domínio verificado na Resend (`Caderneta <nao-responda@…>`).                                                                                          |
+| `PLUGGY_CLIENT_ID`              | para Open Finance | Credenciais da Pluggy (dashboard.pluggy.ai). Sem elas, "Conectar banco" avisa que não está configurado.                                                              |
+| `PLUGGY_CLIENT_SECRET`          | para Open Finance | Idem. Nunca vai para o navegador.                                                                                                                                    |
+| `PLUGGY_WEBHOOK_SECRET`         | para Open Finance | Segredo longo e aleatório que vai na URL do webhook (`/api/webhooks/pluggy?s=…`). Sem ele (ou sem `APP_URL` https), não há webhook e só o cron atualiza.             |
+| `PLUGGY_WEBHOOK_SIGNING_SECRET` | não               | `whsec_…` da Pluggy, se a assinatura de webhooks estiver ativada: confere `X-Pluggy-Signature`.                                                                      |
+| `PLUGGY_SANDBOX`                | não               | `1` mostra os bancos de teste da Pluggy no widget também em produção.                                                                                                |
+| `CRON_SECRET`                   | sim               | A Vercel manda no `Authorization` dos crons diários (`vercel.json`): atualizar as conexões e rodar os agentes. Sem ele, os agentes só rodam quando a pessoa os liga. |
 
 `NODE_ENV=production` é definido pela Vercel. Com ele, o cookie de sessão passa a ser `Secure` e o cliente do Postgres usa poucas conexões por instância e desliga os prepared statements, que o pooler em modo transação não suporta (`src/db/index.ts`).
 
@@ -110,12 +110,14 @@ Ainda falta (em ordem de importância para quem guarda dados financeiros de terc
 - [ ] **Backups**: confirme a janela de restauração (PITR) do plano do banco. Nos planos gratuitos ela é curta. Para dados reais, considere um plano pago ou um `pg_dump` agendado.
 - [ ] **Monitoramento**: ative os logs e alertas da Vercel. Os erros de `/api/sync` saem com `console.error("sync falhou")`.
 - [ ] **CSP mais estrita**: a atual usa `'unsafe-inline'` para manter as páginas estáticas. Para tirar, é preciso nonce no `proxy.ts` e renderização dinâmica (veja `node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`).
+- [x] Agentes e avisos (falta: rodar a migração `0005`, `CRON_SECRET` e `APP_URL` na Vercel para o cron e os links dos e-mails, e `RESEND_API_KEY` para os avisos por e-mail)
 - [ ] **Custo da IA**: `/api/resumo` e `/api/assistente` usam um modelo grande, e cada pergunta ao Assistente pode fazer várias chamadas (até 8, uma por consulta). As cotas do plano limitam o uso por pessoa (Grátis: 30 perguntas/mês). Acompanhe o gasto no console da Anthropic e defina um limite de gasto lá.
 
 ## Limites da plataforma a ter em mente
 
 - **Corpo da requisição**: funções da Vercel aceitam até ~4,5 MB. `/api/sync` aceita até 5.000 itens por coleção em um lote, o que cabe com folga para lançamentos normais. Se um dia houver importações muito grandes, divida o lote no cliente.
 - **Carga inicial**: `GET /api/estado` devolve todos os lançamentos do usuário. Com anos de histórico, pagine por período.
+- **Cron dos agentes**: `/api/cron/agentes` roda os agentes de todo mundo em sequência, com folga de 4 min antes do `maxDuration`. Quem não couber fica para o dia seguinte; com muitos usuários, divida em lotes (ou use uma fila).
 - **Conexões**: cada instância abre no máximo 3 conexões com o pooler. Se aparecer `too many connections`, confirme que `DATABASE_URL` é a URL **com pooler** (na Neon, o host tem `-pooler`).
 
 ## Problemas comuns

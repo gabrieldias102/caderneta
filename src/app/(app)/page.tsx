@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { BellRing, Upload } from "lucide-react";
 import { TxRow } from "@/components/lancamentos/tx-row";
 import { buttonVariants } from "@/components/ui/button";
 import { IconBadge } from "@/components/ui/icon-badge";
@@ -19,6 +19,7 @@ import {
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { Tag } from "@/components/ui/tag";
 import { useAlertas } from "@/hooks/use-alertas";
+import { useMarcarLidos } from "@/hooks/use-agentes";
 import { catNome, doMes, orcamentos, periodo, totais } from "@/lib/derive";
 import { DOW_LONG, MES, brl, parseISO, sgn } from "@/lib/format";
 import { useApp } from "@/lib/store";
@@ -180,14 +181,45 @@ function CategoryBreakdown({ porCat }: { porCat: Record<string, number> }) {
 
 function AlertsPanel() {
   const alertas = useAlertas();
+  const { data } = useApp();
+  const marcar = useMarcarLidos();
+  const avisos = (data.avisos ?? []).filter((a) => !a.lido).slice(0, 5);
+  const total = alertas.length + avisos.length;
   return (
     <Section>
       <SectionHeader title="Alertas recentes">
-        <Tag variant="accent">{alertas.length}</Tag>
+        <Tag variant="accent">{total}</Tag>
+        <Link
+          href="/agentes"
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+        >
+          Agentes
+        </Link>
       </SectionHeader>
-      {alertas.length === 0 && (
-        <EmptyState>Tudo tranquilo por aqui.</EmptyState>
-      )}
+      {total === 0 && <EmptyState>Tudo tranquilo por aqui.</EmptyState>}
+      {avisos.map((a) => (
+        <ListItem
+          key={a.id}
+          className="items-start"
+          truncate={false}
+          leading={
+            <IconBadge tone="accent" size="sm">
+              <BellRing size={16} />
+            </IconBadge>
+          }
+          title={a.titulo}
+          description={a.texto}
+          trailing={
+            <Link
+              href={a.href ?? "/agentes"}
+              onClick={() => void marcar({ ids: [a.id] })}
+              className={buttonVariants({ variant: "ghost" })}
+            >
+              Ver
+            </Link>
+          }
+        />
+      ))}
       {alertas.map((a) => (
         <ListItem
           key={a.title}

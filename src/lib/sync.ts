@@ -140,14 +140,17 @@ export function mergePayload(a: SyncPayload, b: SyncPayload): SyncPayload {
 
 /* ── Alterações vindas do servidor ───────────────────────────────────────── */
 
+const SO_SERVIDOR = ["conexoes", "investimentos", "agentes", "avisos"] as const;
+
 /** Ids com alteração local ainda não confirmada pelo servidor, por coleção. */
 function idsLocais(
   p: SyncPayload | null | undefined,
-  key: keyof SyncPayload | "conexoes" | "investimentos",
+  key: keyof SyncPayload | (typeof SO_SERVIDOR)[number],
 ) {
-  // Conexões e investimentos só mudam no servidor: nada local para preservar.
-  if (key === "conexoes" || key === "investimentos") return new Set<string>();
-  const ops = p?.[key] as
+  // Estas coleções só mudam no servidor: nada local para preservar.
+  if ((SO_SERVIDOR as readonly string[]).includes(key))
+    return new Set<string>();
+  const ops = p?.[key as keyof SyncPayload] as
     Ops<{ id?: string; categoriaId?: string }> | undefined;
   const out = new Set<string>(ops?.delete ?? []);
   for (const v of ops?.upsert ?? []) out.add(v.id ?? v.categoriaId!);
@@ -185,8 +188,7 @@ export function aplicarRemoto(
       | "contas"
       | "regras"
       | "importacoes"
-      | "conexoes"
-      | "investimentos",
+      | (typeof SO_SERVIDOR)[number],
     atual: T[],
     vindos: (T & { ordem?: number })[] | undefined,
     ordenar: "ordem" | ((x: T, y: T) => number),
@@ -243,6 +245,14 @@ export function aplicarRemoto(
       s.investimentos ?? [],
       a.investimentos,
       (x, y) => y.saldo - x.saldo,
+    );
+  if (a.agentes?.length || a.exclusoes?.agentes?.length)
+    out.agentes = lista("agentes", s.agentes ?? [], a.agentes, (x, y) =>
+      x.tipo.localeCompare(y.tipo),
+    );
+  if (a.avisos?.length || a.exclusoes?.avisos?.length)
+    out.avisos = lista("avisos", s.avisos ?? [], a.avisos, (x, y) =>
+      y.criadoEm.localeCompare(x.criadoEm),
     );
 
   const excOrc = a.exclusoes?.orcamentos ?? [];
