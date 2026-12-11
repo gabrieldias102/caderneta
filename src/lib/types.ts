@@ -71,6 +71,30 @@ export interface Conexao {
   sincronizadaEm?: string;
 }
 
+/** Agente: rotina do servidor que vigia os dados e gera avisos. */
+export interface Agente {
+  id: string;
+  /** Tipo do catálogo (lib/agentes/catalogo). */
+  tipo: string;
+  ativo: boolean;
+  params: Record<string, number>;
+  /** Também avisa por e-mail. */
+  email: boolean;
+  ultimaExecucao?: string;
+}
+
+export interface Aviso {
+  id: string;
+  agenteId?: string;
+  tipo: string;
+  titulo: string;
+  texto: string;
+  href?: string;
+  lido: boolean;
+  /** ISO */
+  criadoEm: string;
+}
+
 export interface Investimento {
   id: string;
   conexaoId: string;
@@ -168,6 +192,9 @@ export interface DataState {
   /** Só leitura: conexões com bancos e investimentos que elas trazem. */
   conexoes?: Conexao[];
   investimentos?: Investimento[];
+  /** Só leitura: agentes e os avisos que eles geraram (mudam pela API). */
+  agentes?: Agente[];
+  avisos?: Aviso[];
 }
 
 export interface InfoConta {
@@ -187,7 +214,9 @@ export type Colecao =
   | "importacoes"
   | "orcamentos"
   | "conexoes"
-  | "investimentos";
+  | "investimentos"
+  | "agentes"
+  | "avisos";
 
 /** Resposta de `GET /api/sync?desde=N`: o que mudou no servidor desde a revisão N. */
 export interface Alteracoes {
@@ -202,6 +231,8 @@ export interface Alteracoes {
   orcamentos?: { categoriaId: string; limite: number }[];
   conexoes?: Conexao[];
   investimentos?: Investimento[];
+  agentes?: Agente[];
+  avisos?: Aviso[];
   exclusoes?: Partial<Record<Colecao, string[]>>;
   perfil?: {
     nome: string;

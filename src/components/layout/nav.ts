@@ -1,4 +1,5 @@
 import {
+  BellRing,
   ChartColumn,
   CircleHelp,
   House,
@@ -31,6 +32,7 @@ export const NAV: NavItem[] = [
     Icon: Upload,
   },
   { href: "/orcamentos", label: "Orçamentos", Icon: Target },
+  { href: "/agentes", label: "Agentes", Icon: BellRing },
   { href: "/relatorios", label: "Relatórios", Icon: ChartColumn },
   { href: "/contas", label: "Contas e cartões", Icon: Wallet },
   { href: "/compartilhadas", label: "Compartilhadas", Icon: Users },

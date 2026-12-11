@@ -94,6 +94,27 @@ export function modelo(o: {
   return { texto, html };
 }
 
+/** E-mail com uma lista de itens (título e texto) e um botão. */
+export function modeloLista(o: {
+  nome: string;
+  intro: string;
+  itens: { titulo: string; texto: string }[];
+  botao: string;
+  link: string;
+  rodape: string;
+}) {
+  const texto = `Olá, ${o.nome}!\n\n${o.intro}\n\n${o.itens.map((i) => `• ${i.titulo}\n  ${i.texto}`).join("\n\n")}\n\n${o.botao}: ${o.link}\n\n${o.rodape}\n\n— Caderneta`;
+  const html = `<!doctype html><html lang="pt-BR"><body style="font-family:system-ui,sans-serif;color:#2b2522;background:#faf6f1;padding:24px">
+<div style="max-width:480px;margin:auto;background:#fff;border-radius:12px;padding:28px">
+<p style="font-size:18px;margin:0 0 12px">Olá, ${esc(o.nome)}!</p>
+<p style="line-height:1.5">${esc(o.intro)}</p>
+${o.itens.map((i) => `<div style="border-left:3px solid #b4532a;padding:4px 0 4px 12px;margin:14px 0"><p style="margin:0;font-weight:600">${esc(i.titulo)}</p><p style="margin:4px 0 0;line-height:1.5;color:#4a423d">${esc(i.texto)}</p></div>`).join("\n")}
+<p style="margin:24px 0"><a href="${esc(o.link)}" style="background:#b4532a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">${esc(o.botao)}</a></p>
+<p style="font-size:13px;color:#6b625c;line-height:1.5">${esc(o.rodape)}</p>
+</div></body></html>`;
+  return { texto, html };
+}
+
 /* ── Tokens de uso único ─────────────────────────────────────────────────── */
 
 type TipoToken = "verificar" | "redefinir";

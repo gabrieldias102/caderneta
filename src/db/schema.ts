@@ -224,6 +224,8 @@ export const exclusoes = pgTable(
         "orcamentos",
         "conexoes",
         "investimentos",
+        "agentes",
+        "avisos",
       ],
     }).notNull(),
     id: text("id").notNull(),
@@ -397,5 +399,49 @@ export const mensagensChat = pgTable(
       t.conversaId,
       t.createdAt,
     ),
+  ],
+);
+
+/**
+ * Agentes: rotinas que o servidor roda sozinho (cron e depois de cada
+ * sincronização com o banco) e que geram avisos. Configurados pelo usuário
+ * pela API, gravados só pelo servidor (o limite do plano vale lá).
+ */
+export const agentes = pgTable(
+  "agentes",
+  {
+    ...owned,
+    tipo: text("tipo").notNull(),
+    ativo: boolean("ativo").notNull().default(true),
+    params: jsonb("params").$type<Record<string, number>>().notNull(),
+    /** Também manda os avisos por e-mail. */
+    email: boolean("email").notNull().default(false),
+    ultimaExecucao: timestamp("ultima_execucao", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/** Avisos gerados pelos agentes. `chave` impede repetir o mesmo aviso. */
+export const avisos = pgTable(
+  "avisos",
+  {
+    ...owned,
+    agenteId: text("agente_id"),
+    tipo: text("tipo").notNull(),
+    chave: text("chave").notNull(),
+    titulo: text("titulo").notNull(),
+    texto: text("texto").notNull(),
+    href: text("href"),
+    lido: boolean("lido").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    uniqueIndex("avisos_user_chave_idx").on(t.userId, t.chave),
   ],
 );

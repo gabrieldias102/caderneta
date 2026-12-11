@@ -137,6 +137,8 @@ function useStore() {
   /** Revisão do servidor que este aparelho já tem. */
   const rev = useRef(0);
   const puxando = useRef(false);
+  /** Pediram outra busca enquanto uma estava no ar: repete ao terminar. */
+  const puxarDeNovo = useRef(false);
 
   const sairParaLogin = useCallback(async () => {
     await fetch("/api/auth/sair", { method: "POST" }).catch(() => {});
@@ -169,7 +171,12 @@ function useStore() {
   /** Traz o que mudou no servidor (outros aparelhos) e mescla no estado local. */
   const puxar = useCallback(async () => {
     // Com um lote no ar, a resposta poderia trazer a versão anterior dele.
-    if (puxando.current || enviando.current || !base.current) return;
+    if (puxando.current) {
+      // A resposta em voo pode ser anterior à mudança que motivou este pedido.
+      puxarDeNovo.current = true;
+      return;
+    }
+    if (enviando.current || !base.current) return;
     puxando.current = true;
     try {
       const res = await fetch(`/api/sync?desde=${rev.current}`, {
@@ -201,6 +208,10 @@ function useStore() {
       /* sem conexão: tenta de novo mais tarde */
     } finally {
       puxando.current = false;
+      if (puxarDeNovo.current) {
+        puxarDeNovo.current = false;
+        setTimeout(() => puxarRef.current?.(), 0);
+      }
     }
   }, [carregar, sairParaLogin]);
   puxarRef.current = puxar;

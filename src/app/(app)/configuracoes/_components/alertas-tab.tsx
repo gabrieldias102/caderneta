@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { Segmented, Switch } from "@/components/ui/controls";
 import { useApp } from "@/lib/store";
 import type { Prefs } from "@/lib/types";
@@ -21,7 +23,6 @@ const PREFS: [keyof Prefs, string, string][] = [
     "Duplicatas na importação",
     "Destaca lançamentos que já vieram em outro arquivo",
   ],
-  ["weekly", "Resumo semanal por IA", "Toda segunda, em linguagem simples"],
 ];
 
 export function AlertasTab() {
@@ -63,6 +64,15 @@ export function AlertasTab() {
           }
         />
       ))}
+      <SettingRow
+        title="Agentes"
+        description="Avisos que chegam sozinhos, inclusive por e-mail: orçamento, faturas, gastos fora do padrão, assinaturas, saldo e resumo semanal"
+        action={
+          <Link href="/agentes" className={buttonVariants({ size: "sm" })}>
+            Configurar
+          </Link>
+        }
+      />
     </SettingList>
   );
 }
