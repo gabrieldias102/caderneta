@@ -53,8 +53,11 @@ export const iaConfigurada = () =>
 /** Erro com mensagem para a pessoa (recusa, resposta vazia, PDF ilegível). */
 export class ErroIA extends Error {}
 
-const MODELO = "claude-opus-5-5";
+/** Ler PDF pede mais: fica no Opus, com fallback no servidor em caso de recusa. */
+const MODELO_PDF = "claude-opus-5-5";
 const BETAS = ["server-side-fallback-2026-07-01"];
+/** Categorizar é classificação simples e de volume: o Haiku dá conta, por uma fração do preço. */
+const MODELO_CATEGORIAS = "claude-haiku-5-5";
 
 /* ── Categorização ───────────────────────────────────────────────────────── */
 
@@ -90,10 +93,9 @@ export async function categorizar(
     itens.map((i) => ({ k: i.k, descricao: i.descricao, valor: i.valor })),
   );
   const msg = await new Anthropic().beta.messages.parse({
-    model: MODELO,
+    // O Haiku não tem fallback no servidor: a recusa é tratada logo abaixo.
+    model: MODELO_CATEGORIAS,
     max_tokens: 16000,
-    betas: BETAS,
-    fallbacks: "default",
     output_config: {
       effort: "low",
       format: betaZodOutputFormat(SaidaCategorias),
@@ -155,7 +157,7 @@ export interface PdfLido {
 export async function lerPdfComIA(pdf: Buffer): Promise<PdfLido> {
   // Streaming: uma fatura longa pode passar de dezenas de milhares de tokens de saída.
   const stream = new Anthropic().beta.messages.stream({
-    model: MODELO,
+    model: MODELO_PDF,
     max_tokens: 64000,
     betas: BETAS,
     fallbacks: "default",
