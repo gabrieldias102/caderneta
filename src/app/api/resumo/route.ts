@@ -87,11 +87,11 @@ export const POST = autenticado(async (req, user) => {
 
   const client = new Anthropic();
   try {
-    const msg = await client.beta.messages.create({
-      model: "claude-opus-5",
+    // Texto curto a partir de agregados: o Haiku basta. Sem fallback no servidor;
+    // a recusa é tratada logo abaixo.
+    const msg = await client.messages.create({
+      model: "claude-haiku-5-5",
       max_tokens: 2000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low" },
       system: SYSTEM,
       messages: [{ role: "user", content: fatos }],

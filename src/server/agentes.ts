@@ -308,11 +308,10 @@ async function textoComIA(n: NumerosSemana): Promise<string | null> {
     ...n.categorias.map((c) => `- ${c.nome}: ${brl0(c.valor)}`),
   ].join("\n");
   try {
-    const msg = await new Anthropic().beta.messages.create({
-      model: "claude-opus-5-5",
+    // Mesmo caso do resumo do mês: Haiku, sem fallback no servidor (recusa vira null).
+    const msg = await new Anthropic().messages.create({
+      model: "claude-haiku-5-5",
       max_tokens: 2000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low" },
       system: SISTEMA_SEMANA,
       messages: [{ role: "user", content: fatos }],
